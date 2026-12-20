@@ -1,0 +1,12 @@
+# Исполняемые файлы
+/hdm
+/hdm.exe
+
+# Артефакты тестов и покрытия
+*.test
+*.out
+coverage.*
+
+# IDE
+.idea/
+.vscode/
