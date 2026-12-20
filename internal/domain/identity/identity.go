@@ -30,7 +30,8 @@ func New() (ID, error) {
 }
 
 // Parse разбирает строковое представление идентификатора.
-// Принимается только UUID версии 7.
+// Принимается только UUID версии 7 с RFC Variant (RFC 9562, раздел 3.1):
+// проверяются и версия, и вариант раскладки.
 func Parse(s string) (ID, error) {
 	value, err := uuid.FromString(s)
 	if err != nil {
@@ -38,6 +39,9 @@ func Parse(s string) (ID, error) {
 	}
 	if value.Version() != 7 {
 		return ID{}, domainerrors.Newf(domainerrors.CodeInvalid, "identity: идентификатор не является UUIDv7 (получена версия %d)", value.Version())
+	}
+	if value.Variant() != uuid.VariantRFC9562 {
+		return ID{}, domainerrors.Newf(domainerrors.CodeInvalid, "identity: идентификатор не соответствует RFC Variant (получен вариант %d)", value.Variant())
 	}
 	return ID{value: value}, nil
 }

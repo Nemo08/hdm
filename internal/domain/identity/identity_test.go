@@ -102,3 +102,54 @@ func TestZeroID(t *testing.T) {
 		t.Fatal("сгенерированный идентификатор распознан как нулевой")
 	}
 }
+
+// newV7WithVariant создаёт UUIDv7 с указанным Variant для тестов разбора.
+func newV7WithVariant(t *testing.T, variant byte) uuid.UUID {
+	t.Helper()
+
+	value, err := uuid.NewV7()
+	if err != nil {
+		t.Fatalf("генерация UUIDv7 для теста не удалась: %v", err)
+	}
+	value.SetVariant(variant)
+	return value
+}
+
+func TestParseAcceptsRFCVariant(t *testing.T) {
+	id, err := identity.New()
+	if err != nil {
+		t.Fatalf("New() вернул неожиданную ошибку: %v", err)
+	}
+	// New() гарантированно создаёт UUIDv7 с RFC Variant;
+	// Parse должен его принять.
+	parsed, err := identity.Parse(id.String())
+	if err != nil {
+		t.Fatalf("Parse() отклонил идентификатор с корректным RFC Variant: %v", err)
+	}
+	if parsed != id {
+		t.Fatalf("разобранный идентификатор не совпал с исходным: %s != %s", parsed, id)
+	}
+}
+
+func TestParseRejectsWrongVariant(t *testing.T) {
+	wrongVariants := []struct {
+		name    string
+		variant byte
+	}{
+		{"NCS", uuid.VariantNCS},
+		{"Microsoft", uuid.VariantMicrosoft},
+		{"Future", uuid.VariantFuture},
+	}
+	for _, tt := range wrongVariants {
+		t.Run(tt.name, func(t *testing.T) {
+			value := newV7WithVariant(t, tt.variant)
+			_, err := identity.Parse(value.String())
+			if err == nil {
+				t.Fatalf("Parse() принял UUIDv7 с variant %s", tt.name)
+			}
+			if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
+				t.Fatalf("Parse() вернул ошибку без кода %q: %v", domainerrors.CodeInvalid, err)
+			}
+		})
+	}
+}
