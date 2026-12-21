@@ -64,16 +64,17 @@
 ```go
 type Person struct {
     id          identity.ID
-    name        []Appellation  // P1 isIdentifiedBy → E41 Appellation
-    birthEvent  *Event         // P98 broughtIntoLife → E67 Birth
-    deathEvent  *Event         // P100 wasDeathOf → E69 Death
-    parents     []PersonRef    // P152 hasParent → E21 Person
+    names       []Appellation  // P1 isIdentifiedBy → E41 Appellation
+    birthEvent  *Event         // P98 was born → E67 Birth
+    deathEvent  *Event         // P100 died in → E69 Death
+    parents     []PersonRef    // P152 has parent → E21 Person
 }
 
 type Appellation struct {
-    value      string      // значение appellations
+    id         identity.ID  // ссылка на Resource класса E41 Appellation
+    value      string       // значение appellations
     datatype   semantic.URI // xsd:string, и т.п.
-    language   string      // языковой тег (если есть)
+    language   string       // языковой тег (если есть)
 }
 
 type PersonRef struct {
@@ -83,13 +84,13 @@ type PersonRef struct {
 
 **Обоснование выбора**:
 
-1. **name (P1 isIdentifiedBy)**: основная идентификация человека. E41 Appellation может содержать несколько имён (полное, краткое, прозвище).
+1. **names (P1 isIdentifiedBy)**: основная идентификация человека. P1 связывает Person с E41 Appellation (отдельный CRM-ресурс, не прямое строковое значение). E41 Appellation может содержать несколько имён (полное, краткое, прозвище). Проектор извлекает linked Resources и их литеральные значения.
 
-2. **birthEvent (P98 broughtIntoLife)**: связь с событием рождения (E67 Birth). Позволяет получить временной диапазон и место рождения.
+2. **birthEvent (P98 was born)**: связь с событием рождения (E67 Birth). P98 связывает E67 Birth с E21 Person (направление: Birth → Person). Позволяет получить временной диапазон и место рождения.
 
-3. **deathEvent (P100 wasDeathOf)**: связь с событием смерти (E69 Death). Аналогично birth.
+3. **deathEvent (P100 died in)**: связь с событием смерти (E69 Death). P100 связывает E69 Death с E21 Person (направление: Death → Person). Аналогично birth.
 
-4. **parents (P152 hasParent)**: ссылки на родителей. В CRM P152 может указывать на нескольких Person (мать, отец, усыновители).
+4. **parents (P152 has parent)**: ссылки на родителей. P152 связывает E21 Person с E21 Person (родительская связь). В CRM P152 может указывать на нескольких Person (мать, отец, усыновители).
 
 **Что НЕ включается в минимальную проекцию**:
 - E22 HumanMadeThing (артефакты, связанные с человеком).
@@ -105,32 +106,34 @@ type PersonRef struct {
 
 ```go
 type Event struct {
-    id          identity.ID
-    type        []semantic.URI  // P16i wasClassifiedBy → E55 Type
-    timeSpan    *TimeSpan       // P4 hasTimeSpan → E52 Time-Span
-    participants []PersonRef    // P11 hadParticipant → E21 Person (опционально)
+    id           identity.ID
+    types        []semantic.URI  // P2 has type → E55 Type
+    timeSpan     *TimeSpan       // P4 has time-span → E52 Time-Span
+    participants []PersonRef     // P11 had participant → E39 Actor (опционально)
 }
 
 type TimeSpan struct {
     id          identity.ID
-    begin       string          // P7 beginningOf (или P82 atSomeTimeWithin)
-    end         string          // P81 endOf (или P82 atSomeTimeWithin)
-    uncertainty string          // P90 hasValue (для неопределённых дат)
+    begin       string          // P79 beginning is qualified by (E62 String)
+    end         string          // P80 end is qualified by (E62 String)
+    uncertainty *string         // неопределённость через P81/P82 или другие механизмы
 }
 ```
 
 **Обоснование выбора**:
 
-1. **type (P16i wasClassifiedBy)**: типизация события (E55 Type). В CRM одно событие может иметь несколько типов.
+1. **types (P2 has type)**: типизация события через E55 Type. P2 связывает любую CRM-сущность с E55 Type. В CRM одно событие может иметь несколько типов.
 
-2. **timeSpan (P4 hasTimeSpan)**: временной диапазон события. E52 Time-Span содержит begin/end.
+2. **timeSpan (P4 has time-span)**: временной диапазон события. P4 связывает E2 Temporal Entity с E52 Time-Span. E52 Time-Span содержит begin/end через P79 и P80 (специализации P3 has note для E62 String).
 
-3. **participants (P11 hadParticipant)**: участники события. Опционально, но полезно для генеалогии (кто родился, кто умер).
+3. **participants (P11 had participant)**: участники события. P11 связывает E5 Event с E39 Actor (более широкий класс, чем E21 Person). Опционально, но полезно для генеалогии (кто родился, кто умер).
+
+**Примечание о неопределённости времени**: P90 "has value" относится к E54 Dimension (размерности), а не к временной неопределённости. Временная неопределённость в CIDOC CRM выражается через:P81 "ongoing throughout" и P82 "at some time within" для перекрытия временных интервалов, либо через специализацию E61 Time Primitive.
 
 **Что НЕ включается в минимальную проекцию**:
-- P3 hasNote (примечания).
-- P7 beginningOf / P81 endOf (используются внутри TimeSpan).
-- P163 wasInfluencedBy (влияния).
+- P3 has note (примечания).
+- P7 took place at / P81 ongoing throughout (используются для местоположения и перекрытия, не для begin/end TimeSpan).
+- P163 was influenced by (влияния).
 - Прочие свойства E5 — расширяются в последующих итерациях.
 
 ---
@@ -204,10 +207,10 @@ func extractPersonRefs(r *semantic.Resource, predicate semantic.URI) ([]PersonRe
 
 | CRM Property | CRM Class | Поле Person | Тип данных | Опционально |
 |--------------|-----------|-------------|------------|-------------|
-| P1 isIdentifiedBy | E41 Appellation | name | []Appellation | Да |
-| P98 broughtIntoLife | E67 Birth | birthEvent | *Event | Да |
-| P100 wasDeathOf | E69 Death | deathEvent | *Event | Да |
-| P152 hasParent | E21 Person | parents | []PersonRef | Да |
+| P1 is identified by | E41 Appellation | names | []Appellation | Да |
+| P98 was born | E67 Birth | birthEvent | *Event | Да |
+| P100 died in | E69 Death | deathEvent | *Event | Да |
+| P152 has parent | E21 Person | parents | []PersonRef | Да |
 
 **Примечание**: в минимальной проекции все поля опциональны, так как не все Person имеют полные данные.
 
@@ -215,11 +218,11 @@ func extractPersonRefs(r *semantic.Resource, predicate semantic.URI) ([]PersonRe
 
 | CRM Property | CRM Class | Поле Event | Тип данных | Опционально |
 |--------------|-----------|------------|-------------|-------------|
-| P16i wasClassifiedBy | E55 Type | type | []semantic.URI | Да |
-| P4 hasTimeSpan | E52 Time-Span | timeSpan | *TimeSpan | Да |
-| P11 hadParticipant | E21 Person | participants | []PersonRef | Да |
+| P2 has type | E55 Type | types | []semantic.URI | Да |
+| P4 has time-span | E52 Time-Span | timeSpan | *TimeSpan | Да |
+| P11 had participant | E39 Actor | participants | []PersonRef | Да |
 
-**Примечание**: timeSpan может отсутствовать для событий без временной аннотации.
+**Примечание**: timeSpan может отсутствовать для событий без временной аннотации. P11 использует E39 Actor (более широкий класс, чем E21 Person).
 
 ---
 
@@ -235,30 +238,33 @@ func extractPersonRefs(r *semantic.Resource, predicate semantic.URI) ([]PersonRe
 
 ### 6.2. Неверные типы значений
 
-**Сценарий**: свойство P1 hasLiteral со значением типа `xsd:integer` вместо `xsd:string`.
+**Сценарий**: свойство P1 is identified by связывает Person с Literal вместо Resource класса E41 Appellation.
 
-**Поведение**: проектор возвращает ошибку с кодом `CodeInvalid` и сообщением о несовместимом типе.
+**Поведение**: проектор возвращает ошибку с кодом `CodeInvalid` и сообщением о несовместимом типе значения.
 
 **Пример**:
 ```go
-// Resource имеет P1 → Literal("123", "xsd:integer", "")
-// Ожидалось: Literal с datatype xsd:string
-// Результат: ошибка "неверный тип для Appellation"
+// Resource имеет P1 → Literal("Иван", "xsd:string", "")
+// Ожидалось: URI ссылка на Resource класса E41 Appellation
+// Результат: ошибка "P1 должен ссылаться на E41 Appellation, а не на Literal"
 ```
+
+**Примечание**: E41 Appellation — это отдельный CRM-ресурс, который может содержать литеральные значения (через P3 has note или другие свойства), но не является прямым строковым значением.
 
 ### 6.3. Несколько значений одного свойства
 
-**Сценарий**: Person имеет несколько P1 isIdentifiedBy (разные имена).
+**Сценарий**: Person имеет несколько P1 is identified by (разные ссылки на E41 Appellation).
 
-**Поведение**: все значения извлекаются в `[]Appellation`. Порядок сохраняется как в исходном Resource.
+**Поведение**: все значения извлекаются в `[]Appellation`. Проектор разрешает каждую ссылку на linked Resource и извлекает его данные. Порядок сохраняется как в исходном Resource.
 
 **Пример**:
 ```go
 // Resource имеет:
-// P1 → Literal("Иван", "xsd:string", "")
-// P1 → Literal("Ivan", "xsd:string", "")
-// P1 → Literal("Иван Петров", "xsd:string", "")
-// Результат: name = [Appellation{"Иван"}, Appellation{"Ivan"}, Appellation{"Иван Петров"}]
+// P1 → URI("urn:hdm:resource:<uuid1>") // ссылка на Appellation1
+// P1 → URI("urn:hdm:resource:<uuid2>") // ссылка на Appellation2
+// P1 → URI("urn:hdm:resource:<uuid3>") // ссылка на Appellation3
+// Результат: names = [Appellation{...}, Appellation{...}, Appellation{...}]
+// Каждая Appellation содержит данные из соответствующего linked Resource
 ```
 
 ### 6.4. Несколько CRM-классов у ресурса
@@ -298,32 +304,36 @@ if !r.HasClass(semantic.URI("crm:E21Person")) {
 
 ### 7.1. Сохранение идентичности
 
-**Принцип**: проекция не копирует данные, а ссылается на исходный Resource через `identity.ID`.
+**Принцип**: проекция является **снимком состояния Resource на момент создания**. Проектция не содержит ссылок на исходный Resource и не обновляется автоматически при его изменении.
 
 ```go
 type Person struct {
-    id identity.ID  // тот же ID, что и у Resource
+    id identity.ID  // тот же ID, что и у Resource на момент проекции
     // ...
 }
 ```
 
 **Следствие**: 
-- Изменение Resource должно отражаться в проекции.
-- Но проекция не содержит ссылок на Resource — она извлечена один раз.
+- Проектция фиксирует состояние Resource в момент вызова ProjectPerson/ProjectEvent.
+- Изменения исходного Resource после создания проекции **не отражаются** в уже созданной проекции.
+- Для получения актуальных данных требуется повторная проекция.
 
-### 7.2. Изменения в Resource
+### 7.2. Семантика проекции как снимка
 
-**Проблема**: если Resource изменяется после проекции, проекция устаревает.
+**Модель**: проекция — это иммутабельный снимок (snapshot) состояния Resource.
 
-**Варианты решения**:
+**Поведение**:
+1. Проектция создаётся один раз через ProjectPerson/ProjectEvent.
+2. После создания проекция не изменяется.
+3. Изменения исходного Resource не влияют на существующую проекцию.
+4. Для получения актуальных данных требуется повторный вызов проектора.
 
-1. **Перепроецировать при каждом доступе**: гарантиру актуальность, но дорого.
-2. **Кэшировать проекции с инвалидацией**: сложно, требует event sourcing.
-3. **Иммутабельные проекции**: проекция создаётся один раз, Resource не изменяется после.
+**Обоснование**: 
+- Упрощает прототип — не требует механизмов синхронизации.
+- Позволяет проверить гипотезу DEV-003 §9.2 без сложной инфраструктуры.
+- соответствующий паттерн "read-only projection" в Event Sourcing.
 
-**Рекомендация для DEV-005**: использовать вариант 3 (иммутабельные проекции) для прототипа. Resource создаётся через `semantic.New()`, заполняется, затем проектируется. Изменения после проекции — запрещены.
-
-**Обоснование**: упрощает прототип, позволяет проверить гипотезу без сложной синхронизации.
+**Ограничение**: при изменяемых данных в приложении可能需要 механизм инвалидации или перепроецирования. Это выходит за рамки DEV-005 и требует отдельного архитектурного решения.
 
 ### 7.3. Zero-value Resource
 
@@ -362,19 +372,26 @@ r.AddClass(semantic.URI("crm:E21Person"))
 r, _ := semantic.New()
 r.AddClass(semantic.URI("crm:E21Person"))
 
-// P1 isIdentifiedBy
-nameLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
-r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), nameLit)
+// P1 is identified by → ссылка на Appellation Resource
+appellationID, _ := identity.New()
+appellationRef := semantic.NewURIRef(appellationID)
+r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), appellationRef)
 
-// P98 broughtIntoLife → birth event
+// Linked Resource: Appellation с именем
+appResource, _ := semantic.New()
+appResource.AddClass(semantic.URI("crm:E41Appellation"))
+nameLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
+appResource.AddProp(semantic.URI("crm:P3_hasNote"), nameLit)
+
+// P98 was born → ссылка на Birth Event
 birthID, _ := identity.New()
 birthRef := semantic.NewURIRef(birthID)
-r.AddProp(semantic.URI("crm:P98_broughtIntoLife"), birthRef)
+r.AddProp(semantic.URI("crm:P98_wasBorn"), birthRef)
 
-// Результат:
+// Результат (требуется Resolver для разрешения linked Resources):
 // Person {
 //   id: r.ID(),
-//   name: [Appellation{"Иван", "xsd:string", ""}],
+//   names: [Appellation{id: appellationID, value: "Иван", ...}],
 //   birthEvent: ProjectEvent(birthResource),
 // }
 ```
@@ -390,19 +407,19 @@ r.AddClass(semantic.URI("crm:E5Event")) // не E21 Person
 // ProjectPerson(r) → ошибка "Resource не является Person"
 ```
 
-### 8.3. Ошибка: некорректный тип Literal
+### 8.3. Ошибка: некорректный тип значения
 
 **Входные данные**:
 ```go
 r, _ := semantic.New()
 r.AddClass(semantic.URI("crm:E21Person"))
 
-// P1 → Literal с неверным datatype
-wrongLit, _ := semantic.NewLiteral("123", semantic.URI("xsd:integer"), "")
+// P1 → Literal вместо ссылки на E41 Appellation
+wrongLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
 r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), wrongLit)
 
 // Результат:
-// ProjectPerson(r) → ошибка "неверный тип для Appellation"
+// ProjectPerson(r) → ошибка "P1 должен ссылаться на E41 Appellation, а не на Literal"
 ```
 
 ### 8.4. Успешная проекция Event
@@ -412,19 +429,20 @@ r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), wrongLit)
 r, _ := semantic.New()
 r.AddClass(semantic.URI("crm:E5Event"))
 
-// P16i wasClassifiedBy
-typeURI := semantic.URI("crm:E55Type")
-r.AddProp(semantic.URI("crm:P16i_wasClassifiedBy"), typeURI)
+// P2 has type → ссылка на E55 Type
+typeID, _ := identity.New()
+typeRef := semantic.NewURIRef(typeID)
+r.AddProp(semantic.URI("crm:P2_hasType"), typeRef)
 
-// P4 hasTimeSpan → time span
+// P4 has time-span → time span
 timespanID, _ := identity.New()
 timespanRef := semantic.NewURIRef(timespanID)
 r.AddProp(semantic.URI("crm:P4_hasTimeSpan"), timespanRef)
 
-// Результат:
+// Результат (требуется Resolver):
 // Event {
 //   id: r.ID(),
-//   type: [semantic.URI("crm:E55Type")],
+//   types: [semantic.URI("crm:E55Type")], // из resolved Resource
 //   timeSpan: ProjectTimeSpan(timespanResource),
 // }
 ```
@@ -433,16 +451,101 @@ r.AddProp(semantic.URI("crm:P4_hasTimeSpan"), timespanRef)
 
 ## 9. Открытые вопросы и компромиссы
 
-### 9.1. Синхронизация между слоями
+### 9.1. Разрешение связанных ресурсов
 
-**Вопрос**: как обеспечивать актуальность проекций при изменении Resource?
+**Проблема**: проекция Person требует разрешения linked Resources (Appellation, Birth, Death) по внутреннему ID.
 
-**Варианты**:
-1. Иммутабельные проекции (DEV-005 рекомендация).
-2. Event sourcing + инвалидация кэша.
-3. Перепроецирование при каждом доступе.
+**Минимальный механизм**:
 
-**Компромисс**: для прототипа выбран вариант 1 (иммутабельность). Это упрощает реализацию, но не масштабируется на приложения с изменяемыми данными.
+```go
+// Resolver предоставляет доступ к linked Resources по ID.
+type Resolver interface {
+    // Resolve возвращает Resource по ID или ошибку CodeNotFound.
+    Resolve(id identity.ID) (*semantic.Resource, error)
+}
+
+// InMemoryResolver — простая реализация для прототипа.
+type InMemoryResolver struct {
+    resources map[identity.ID]*semantic.Resource
+}
+
+func NewInMemoryResolver() *InMemoryResolver {
+    return &InMemoryResolver{
+        resources: make(map[identity.ID]*semantic.Resource),
+    }
+}
+
+func (r *InMemoryResolver) Add(res *semantic.Resource) {
+    r.resources[res.ID()] = res
+}
+
+func (r *InMemoryResolver) Resolve(id identity.ID) (*semantic.Resource, error) {
+    res, ok := r.resources[id]
+    if !ok {
+        return nil, domainerrors.New(domainerrors.CodeNotFound, "resource не найден")
+    }
+    return res, nil
+}
+```
+
+**Интеграция с проекторами**:
+
+```go
+func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
+    // ... валидация класса ...
+    
+    // P1 is identified by → разрешить каждую ссылку
+    appellationRefs := r.Props(semantic.URI("crm:P1_isIdentifiedBy"))
+    for _, ref := range appellationRefs {
+        uri, ok := ref.(semantic.URI)
+        if !ok {
+            return nil, domainerrors.New(domainerrors.CodeInvalid, "P1 должен быть URI")
+        }
+        // Извлечь ID из URI и разрешить Resource
+        appResource, err := resolveByID(resolver, uri)
+        if err != nil {
+            return nil, err
+        }
+        // Проецировать Appellation
+        // ...
+    }
+}
+```
+
+**Преимущества**:
+1. Минимальный интерфейс — только Resolve(id).
+2. Не требует полноценного Repository или графового движка.
+3. Позволяет тестировать проекции с InMemoryResolver.
+
+**Ограничения**:
+1. Resolver должен предоставляться вызывающим кодом.
+2. Циклические ссылки требуют защиты (см. §9.3).
+3. Для распределённых графов может потребоваться более сложная реализация.
+
+**Циклические ссылки**:
+
+**Проблема**: Person A → P152 has parent → Person B → P152 has parent → Person A (цикл).
+
+**Решение для прототипа**: ограничить глубину рекурсии (например, maxDepth = 3) или использовать набор посещённых ID.
+
+```go
+type projectionContext struct {
+    visited map[identity.ID]bool
+    depth   int
+}
+
+func (ctx *projectionContext) enter(id identity.ID) error {
+    if ctx.depth > 3 {
+        return domainerrors.New(domainerrors.CodeInvalid, "превышена глубина рекурсии")
+    }
+    if ctx.visited[id] {
+        return domainerrors.New(domainerrors.CodeInvalid, "циклическая ссылка обнаружена")
+    }
+    ctx.visited[id] = true
+    ctx.depth++
+    return nil
+}
+```
 
 ### 9.2. Валидация CRM-ограничений
 
