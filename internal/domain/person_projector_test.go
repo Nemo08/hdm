@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Nemo08/hdm/internal/domain/domainerrors"
+	"github.com/Nemo08/hdm/internal/domain/identity"
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
@@ -363,5 +364,45 @@ func TestProjectPersonDoesNotModifySource(t *testing.T) {
 	}
 	if len(person.Props(semantic.URI("crm:P1_isIdentifiedBy"))) != propsBefore {
 		t.Fatal("ProjectPerson изменил значения P1 исходного Resource")
+	}
+}
+
+// Review Fix 002: при отсутствии P1 names должны быть инициализированным
+// пустым срезом, а не nil.
+func TestProjectPersonEmptyNamesNotNil(t *testing.T) {
+	person := newPersonResource(t)
+	r := NewInMemoryResolver()
+
+	got, err := ProjectPerson(person, r)
+	if err != nil {
+		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
+	}
+	// Проверяется внутреннее поле: публичный геттер Names() через copyAppellations
+	// вернул бы непустой срез даже при nil внутри Person.
+	if got.names == nil {
+		t.Fatal("names должен быть инициализированным пустым срезом при отсутствии P1")
+	}
+}
+
+// nilResourceResolver — некорректная реализация Resolver,
+// возвращающая (nil, nil) (Review Fix 002).
+type nilResourceResolver struct{}
+
+func (nilResourceResolver) Resolve(_ identity.ID) (*semantic.Resource, error) {
+	return nil, nil
+}
+
+func TestProjectPersonNilResolvedResource(t *testing.T) {
+	person := newPersonResource(t)
+
+	appID := newTestID(t)
+	if err := person.AddProp(semantic.URI("crm:P1_isIdentifiedBy"),
+		semantic.NewURIRef(appID)); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
+
+	_, err := ProjectPerson(person, nilResourceResolver{})
+	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
+		t.Fatalf("ожидался CodeInvalid при (nil, nil) от Resolver, получено: %v", err)
 	}
 }

@@ -65,7 +65,8 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 func extractAppellations(r *semantic.Resource, resolver Resolver) ([]Appellation, error) {
 	terms := r.Props(uriPropIsIdentifiedBy)
 	if len(terms) == 0 {
-		return nil, nil
+		// P1 отсутствует: возвращаем инициализированный пустой срез, не nil.
+		return []Appellation{}, nil
 	}
 
 	result := make([]Appellation, 0, len(terms))
@@ -89,6 +90,11 @@ func extractAppellations(r *semantic.Resource, resolver Resolver) ([]Appellation
 		if err != nil {
 			// Ошибка Resolver сохраняется как есть (CodeNotFound для отсутствующего ресурса).
 			return nil, err
+		}
+		if appRes == nil {
+			// Защита от некорректной реализации Resolver: (nil, nil) недопустим.
+			return nil, domainerrors.Newf(domainerrors.CodeInvalid,
+				"domain: ProjectPerson: Resolver вернул nil Resource без ошибки для ссылки %s", ref)
 		}
 		if !appRes.HasClass(uriClassAppellation) {
 			return nil, domainerrors.Newf(domainerrors.CodeInvalid,
