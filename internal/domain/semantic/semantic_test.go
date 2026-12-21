@@ -151,7 +151,9 @@ func TestMissingPropVsMultipleValues(t *testing.T) {
 
 	// Добавляем одно значение
 	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
-	r.AddProp(pred, lit)
+	if err := r.AddProp(pred, lit); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
 
 	terms = r.Props(pred)
 	if len(terms) != 1 {
@@ -160,7 +162,9 @@ func TestMissingPropVsMultipleValues(t *testing.T) {
 
 	// Добавляем второе значение
 	lit2, _ := semantic.NewLiteral("Test2", semantic.URI("xsd:string"), "")
-	r.AddProp(pred, lit2)
+	if err := r.AddProp(pred, lit2); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
 
 	terms = r.Props(pred)
 	if len(terms) != 2 {
@@ -209,7 +213,9 @@ func TestAddPropNoDuplicate(t *testing.T) {
 // Сценарий 9: копии при возврате
 func TestClassesReturnsCopy(t *testing.T) {
 	r, _ := semantic.New()
-	r.AddClass(semantic.URI("crm:E21Person"))
+	if err := r.AddClass(semantic.URI("crm:E21Person")); err != nil {
+		t.Fatalf("AddClass() вернул ошибку: %v", err)
+	}
 
 	classes := r.Classes()
 	classes[0] = semantic.URI("modified")
@@ -224,7 +230,9 @@ func TestPropsReturnsCopy(t *testing.T) {
 	r, _ := semantic.New()
 	pred := semantic.URI("crm:P1_isIdentifiedBy")
 	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
-	r.AddProp(pred, lit)
+	if err := r.AddProp(pred, lit); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
 
 	terms := r.Props(pred)
 	terms[0] = nil
@@ -244,8 +252,12 @@ func TestRemovePropDeletesKey(t *testing.T) {
 	lit1, _ := semantic.NewLiteral("Test1", semantic.URI("xsd:string"), "")
 	lit2, _ := semantic.NewLiteral("Test2", semantic.URI("xsd:string"), "")
 
-	r.AddProp(pred, lit1)
-	r.AddProp(pred, lit2)
+	if err := r.AddProp(pred, lit1); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
+	if err := r.AddProp(pred, lit2); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
 
 	// Удаляем первое значение
 	r.RemoveProp(pred, lit1)
