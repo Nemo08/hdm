@@ -242,7 +242,11 @@ func TestIntegrationSnapshotSemantics(t *testing.T) {
 	// Person получает дополнительный класс и вторую appellation (P1);
 	// Birth — второго участника (P11) и второй тип (P2);
 	// Time-Span — второе значение P79.
-	if err := g.person.AddClass(semantic.URI("crm:E22Human")); err != nil {
+	//
+	// Дополнительный класс Person — намеренно тестовый URI, а не класс CRM:
+	// проверка направлена на неизменность проекций при мутации исходного
+	// Resource, а не на валидность CRM-классификации.
+	if err := g.person.AddClass(semantic.URI("urn:hdm:test:AdditionalClass")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 
