@@ -99,14 +99,27 @@ func (r Resource) Props(predicate URI) []Term {
 }
 
 // AddProp добавляет значение свойства к Resource.
-// Возвращает ошибку для nil term или пустого predicate.
+// Возвращает ошибку для nil term, пустого predicate или некорректного типа term.
+// Некорректные типы: nil, typed nil, *Literal, любые типы кроме URI и Literal.
 // Не дублирует одинаковые значения.
 func (r *Resource) AddProp(predicate URI, term Term) error {
 	if predicate == "" {
 		return domainerrors.New(domainerrors.CodeInvalid, "semantic: URI свойства не может быть пустым")
 	}
-	if term == nil {
-		return domainerrors.New(domainerrors.CodeInvalid, "semantic: term не может быть nil")
+
+	// Валидация типа term: должен быть URI или Literal (не указатель)
+	switch term.(type) {
+	case URI:
+		// OK
+	case Literal:
+		// OK
+	default:
+		return domainerrors.New(domainerrors.CodeInvalid, "semantic: term должен быть URI или Literal")
+	}
+
+	// Инициализация map при необходимости (для zero-value Resource)
+	if r.props == nil {
+		r.props = make(map[URI][]Term)
 	}
 
 	// Проверка на дубликат

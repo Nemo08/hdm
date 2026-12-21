@@ -305,6 +305,69 @@ func TestAddPropNilTerm(t *testing.T) {
 	}
 }
 
+// Fix 001: AddProp с typed nil (указатель на Literal)
+func TestAddPropTypedNil(t *testing.T) {
+	r, _ := semantic.New()
+	pred := semantic.URI("crm:P1_isIdentifiedBy")
+
+	var typedNil *semantic.Literal
+	err := r.AddProp(pred, typedNil)
+	if err == nil {
+		t.Fatal("AddProp() с typed nil (*Literal) должен вернуть ошибку")
+	}
+	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
+		t.Fatalf("ожидалась ошибка с кодом %q, получено: %v", domainerrors.CodeInvalid, err)
+	}
+}
+
+// Fix 001: AddProp с указателем на Literal
+func TestAddPropPointerLiteral(t *testing.T) {
+	r, _ := semantic.New()
+	pred := semantic.URI("crm:P1_isIdentifiedBy")
+
+	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
+	pointer := &lit
+
+	err := r.AddProp(pred, pointer)
+	if err == nil {
+		t.Fatal("AddProp() с *Literal должен вернуть ошибку")
+	}
+	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
+		t.Fatalf("ожидалась ошибка с кодом %q, получено: %v", domainerrors.CodeInvalid, err)
+	}
+}
+
+// Fix 002: Zero-value Resource — AddProp не паникует
+func TestZeroValueResourceAddProp(t *testing.T) {
+	var r semantic.Resource
+	pred := semantic.URI("crm:P1_isIdentifiedBy")
+
+	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
+	err := r.AddProp(pred, lit)
+	if err != nil {
+		t.Fatalf("AddProp() на zero-value Resource не должен возвращать ошибку: %v", err)
+	}
+
+	terms := r.Props(pred)
+	if len(terms) != 1 {
+		t.Fatalf("ожидалось 1 значение, получено %d", len(terms))
+	}
+}
+
+// Fix 002: Zero-value Resource — AddClass работает
+func TestZeroValueResourceAddClass(t *testing.T) {
+	var r semantic.Resource
+
+	err := r.AddClass(semantic.URI("crm:E21Person"))
+	if err != nil {
+		t.Fatalf("AddClass() на zero-value Resource не должен возвращать ошибку: %v", err)
+	}
+
+	if !r.HasClass(semantic.URI("crm:E21Person")) {
+		t.Fatal("HasClass() не нашёл класс после AddClass на zero-value Resource")
+	}
+}
+
 // Сценарий 13: пустые URI
 func TestAddClassEmptyURI(t *testing.T) {
 	r, _ := semantic.New()
