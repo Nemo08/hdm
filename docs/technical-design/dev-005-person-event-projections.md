@@ -135,7 +135,7 @@ type ActorRef struct {
 
 1. **types (P2 has type)**: типизация события через E55 Type. P2 связывает любую CRM-сущность с E55 Type. В CRM одно событие может иметь несколько типов. Поле содержит URI ссылок на конкретные ресурсы-экземпляры E55 Type (не URI классов).
 
-2. **timeSpan (P4 has time-span)**: временной диапазон события. P4 связывает E2 Temporal Entity с E52 Time-Span. E52 Time-Span содержит текстовые квалификации начала и конца через P79 "beginning is qualified by" и P80 "end is qualified by" (специализации P3 has note для E62 String). P79/P80 — это текстовые описания границ, а не сами временные интервалы. Полноценная модель временных примитивов (E61 Time Primitive, E52 Time-Span с begin/end как E60 Legacy Curatorial Identifier или xsd dateTime) остаётся за рамками DEV-005.
+2. **timeSpan (P4 has time-span)**: временной диапазон события. P4 связывает E2 Temporal Entity с E52 Time-Span. E52 Time-Span содержит текстовые квалификации начала и конца через P79 "beginning is qualified by" и P80 "end is qualified by" (специализации P3 has note для E62 String). P79/P80 — это текстовые описания границ, а не сами временные интервалы. Полноценная модель временных примитивов (E61 Time Primitive, связь E52 Time-Span с E61 через P81/P82, временные интервалы как xsd dateTime) остаётся за рамками DEV-005.
 
    **Ограничение прототипа**: если у E52 Time-Span несколько значений P79 или P80, сохраняется первое значение как строковая квалификация.
 
@@ -143,9 +143,9 @@ type ActorRef struct {
 
 **Что НЕ включается в минимальную проекцию**:
 - P3 has note (примечания).
-- P7 took place at / P8 took place at (используются для местоположения события).
+- P7 "took place at" (E4 Period → E53 Place), P8 "took place on or within" (E4 Period → E18 Physical Thing) — местоположение события.
 - P163 was influenced by (влияния).
-- Полноценная модель временных примитивов: E61 Time Primitive, временные интервалы как xsd dateTime. Проектируется в последующих итерациях после уточнения требований DEV-003.
+- Полноценная модель временных примитивов: E61 Time Primitive, связь E52 Time-Span с E61 через P81/P82, временные интервалы как xsd dateTime. Проектируется в последующих итерациях после уточнения требований DEV-003.
 - Прочие свойства E5 — расширяются в последующих итерациях.
 
 ---
@@ -215,7 +215,7 @@ func extractAppellations(r *semantic.Resource, resolver Resolver) ([]Appellation
 // Требует Resolver для разрешения linked E52 Resource.
 func extractTimeSpan(r *semantic.Resource, resolver Resolver) (*TimeSpan, error)
 
-// extractEventRefs извлекает ссылку на Event (birth/death) как *EventRef.
+// extractEventRef извлекает ссылку на Event (birth/death) как *EventRef.
 // Требует Resolver для разрешения linked Resource и проверки класса.
 func extractEventRef(r *semantic.Resource, predicate semantic.URI, resolver Resolver) (*EventRef, error)
 
@@ -359,9 +359,9 @@ if !r.HasClass(semantic.URI("crm:E21Person")) {
 
 **Поведение**:
 - `nil` Resource → ошибка `CodeInvalid` с сообщением "Resource не может быть nil".
-- `nil` Resolver → ошибка `CodeInvalid` с сообщением "Resolver не может быть nil" (если проектору требуются linked Resources).
+- `nil` Resolver → ошибка `CodeInvalid` с сообщением "Resolver не может быть nil".
 
-**Обоснование**: явная проверка nil-значений предотвращает паники и делает ошибки понятными. Resolver обязателен для всех проекций, так как даже при отсутствии linked Resources в текущем Resource вызывающий код не может гарантировать, что resolver не понадобится для других проекций или валидации.
+**Обоснование**: явная проверка nil-значений предотвращает паники и делает ошибки понятными. Resolver обязателен для ProjectPerson и ProjectEvent независимо от наличия linked Resources в текущем Resource.
 
 ### 6.8. Некорректная внутренняя URI-ссылка
 
@@ -704,7 +704,7 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 ### 11.2. Итерация 2: Вспомогательные функции
 
 **Scope**:
-- Реализовать `extractAppellations`, `extractTimeSpan`, `extractEventRefs`, `extractPersonRefs`, `extractActorRefs`.
+- Реализовать `extractAppellations`, `extractTimeSpan`, `extractEventRef`, `extractPersonRefs`, `extractActorRefs`.
 - Обработка нескольких значений свойств.
 
 **Критерий завершения**: все свойства извлекаются корректно.
