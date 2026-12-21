@@ -18,6 +18,8 @@ type Code string
 const (
 	// CodeInvalid означает некорректные входные данные.
 	CodeInvalid Code = "invalid"
+	// CodeNotFound означает отсутствующий объект в доменной модели.
+	CodeNotFound Code = "not_found"
 	// CodeInternal означает внутреннюю ошибку предметной логики.
 	CodeInternal Code = "internal"
 )
