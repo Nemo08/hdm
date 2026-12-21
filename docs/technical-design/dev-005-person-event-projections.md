@@ -65,14 +65,14 @@
 type Person struct {
     id          identity.ID
     names       []Appellation  // P1 isIdentifiedBy → E41 Appellation
-    birthEvent  *EventRef      // P98i "was birth of" → E67 Birth
-    deathEvent  *EventRef      // P100i "was death of" → E69 Death
+    birthEvent  *EventRef      // P98i "was born" → E67 Birth (URI: crm:P98i_was_born)
+    deathEvent  *EventRef      // P100i "died in" → E69 Death (URI: crm:P100i_died_in)
     parents     []PersonRef    // P152 has parent → E21 Person
 }
 
 type Appellation struct {
     id         identity.ID  // ссылка на Resource класса E41 Appellation
-    value      string       // значение appellations
+    value      string       // значение appellations (из P190 "has symbolic content")
     datatype   semantic.URI // xsd:string, и т.п.
     language   string       // языковой тег (если есть)
 }
@@ -88,13 +88,13 @@ type EventRef struct {
 
 **Обоснование выбора**:
 
-1. **names (P1 isIdentifiedBy)**: основная идентификация человека. P1 связывает Person с E41 Appellation (отдельный CRM-ресурс, не прямое строковое значение). E41 Appellation может содержать несколько имён (полное, краткое, прозвище). В первом прототипе值 Appellation извлекается как P190 "has symbolic content" (linked E41 Appellation → string literal). Проектор извлекает linked Resources и их литеральные значения.
+1. **names (P1 isIdentifiedBy)**: основная идентификация человека. P1 связывает Person с E41 Appellation (отдельный CRM-ресурс, не прямое строковое значение). E41 Appellation может содержать несколько имён (полное, краткое, прозвище). В первом прототипе значение Appellation извлекается через P190 "has symbolic content" (linked E41 Appellation → string literal). P190 может иметь несколько значений — в минимальной проекции сохраняется первое значение как `value`. Альтернативы (хранить все значения) обсуждаются в §9.
 
-   **Примечание**: P190 "has symbolic content" связывает E41 Appellation со строковым значением имени. Проверкаagainst official CRM 7.1.3 spec не завершена — см. раздел "Открытые вопросы".
+   **Примечание**: P190 "has symbolic content" подтверждена в CIDOC CRM 7.1.3 как свойство для извлечения строкового содержимого E41 Appellation.
 
-2. **birthEvent (P98i "was birth of")**: связь с событием рождения (E67 Birth). P98i — обратное свойство P98, направление: E21 Person → E67 Birth. Позволяет получить временной диапазон и место рождения.
+2. **birthEvent (P98i "was born")**: связь с событием рождения (E67 Birth). P98i — обратное свойство P98, URI `crm:P98i_was_born`, направление: E21 Person → E67 Birth. Позволяет получить временной диапазон и место рождения.
 
-3. **deathEvent (P100i "was death of")**: связь с событием смерти (E69 Death). P100i — обратное свойство P100, направление: E21 Person → E69 Death. Аналогично birth.
+3. **deathEvent (P100i "died in")**: связь с событием смерти (E69 Death). P100i — обратное свойство P100, URI `crm:P100i_died_in`, направление: E21 Person → E69 Death. Аналогично birth.
 
 4. **parents (P152 has parent)**: ссылки на родителей. P152 связывает E21 Person с E21 Person (родительская связь). В CRM P152 может указывать на нескольких Person (мать, отец, усыновители).
 
@@ -119,9 +119,9 @@ type Event struct {
 }
 
 type TimeSpan struct {
-    id          identity.ID
-    begin       string          // P79 beginning is qualified by (E62 String)
-    end         string          // P80 end is qualified by (E62 String)
+    id                 identity.ID
+    beginQualification string   // P79 beginning is qualified by (E62 String)
+    endQualification   string   // P80 end is qualified by (E62 String)
 }
 
 // ActorRef — ссылка на E39 Actor (родительский класс для Person и Group).
@@ -133,9 +133,11 @@ type ActorRef struct {
 
 **Обоснование выбора**:
 
-1. **types (P2 has type)**: типизация события через E55 Type. P2 связывает любую CRM-сущность с E55 Type. В CRM одно событие может иметь несколько типов.
+1. **types (P2 has type)**: типизация события через E55 Type. P2 связывает любую CRM-сущность с E55 Type. В CRM одно событие может иметь несколько типов. Поле содержит URI ссылок на конкретные ресурсы-экземпляры E55 Type (не URI классов).
 
-2. **timeSpan (P4 has time-span)**: временной диапазон события. P4 связывает E2 Temporal Entity с E52 Time-Span. E52 Time-Span содержит begin/end через P79 и P80 (специализации P3 has note для E62 String).
+2. **timeSpan (P4 has time-span)**: временной диапазон события. P4 связывает E2 Temporal Entity с E52 Time-Span. E52 Time-Span содержит текстовые квалификации начала и конца через P79 "beginning is qualified by" и P80 "end is qualified by" (специализации P3 has note для E62 String). P79/P80 — это текстовые описания границ, а не сами временные интервалы. Полноценная модель временных примитивов (E61 Time Primitive, E52 Time-Span с begin/end как E60 Legacy Curatorial Identifier или xsd dateTime) остаётся за рамками DEV-005.
+
+   **Ограничение прототипа**: если у E52 Time-Span несколько значений P79 или P80, сохраняется первое значение как строковая квалификация. Альтернативы (хранить все значения, выбирать по datatype) обсуждаются в §9.
 
 3. **participants (P11 had participant)**: участники события. P11 связывает E5 Event с E39 Actor (более широкий класс, чем E21 Person). Опционально, но полезно для генеалогии (кто родился, кто умер). Тип поля — []ActorRef, не []PersonRef, так как participant может быть группой (E74 Group).
 
@@ -143,7 +145,7 @@ type ActorRef struct {
 - P3 has note (примечания).
 - P7 took place at / P81 ongoing throughout (используются для местоположения и перекрытия, не для begin/end TimeSpan).
 - P163 was influenced by (влияния).
-- Неопределённость времени (P81 "ongoing throughout", P82 "at some time within", специализация E61 Time Primitive) — выражается через связи с другими E52 Time-Span, а не через поле TimeSpan. Проектируется в последующих итерациях.
+- Полноценная модель временных примитивов: E61 Time Primitive, временные интервалы как xsd dateTime, неопределённость через P81/P82. Проектируется в последующих итерациях после уточнения требований DEV-003.
 - Прочие свойства E5 — расширяются в последующих итерациях.
 
 ---
@@ -158,8 +160,9 @@ type ActorRef struct {
 // 
 // Поведение:
 // - P1 isIdentifiedBy: извлекает все Appellation (E41) как []Appellation.
-// - P98i "was birth of": извлекает birth Event (E67) как ссылку *EventRef.
-// - P100i "was death of": извлекает death Event (E69) как ссылку *EventRef.
+//   Значение Appellation извлекается через P190 "has symbolic content" (первое значение).
+// - P98i "was born": извлекает birth Event (E67) как ссылку *EventRef.
+// - P100i "died in": извлекает death Event (E69) как ссылку *EventRef.
 // - P152 hasParent: извлекает все Parent Resource (E21) как []PersonRef.
 //
 // Resolver используется для разрешения linked Resources по identity.ID.
@@ -167,7 +170,8 @@ type ActorRef struct {
 //
 // Ошибки:
 // - Resource не имеет класса crm:E21Person → ошибка "неверный класс".
-// - Не удалось разрешить linked Resource → ошибка с деталями.
+// - Linked Resource не найден → ошибка CodeNotFound.
+// - Linked Resource имеет неверный класс → ошибка CodeInvalid.
 func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error)
 ```
 
@@ -232,8 +236,8 @@ func extractActorRefs(r *semantic.Resource, predicate semantic.URI, resolver Res
 | CRM Property | CRM Class | Поле Person | Тип данных | Опционально |
 |--------------|-----------|-------------|------------|-------------|
 | P1 is identified by | E41 Appellation | names | []Appellation | Да |
-| P98i "was birth of" | E67 Birth | birthEvent | *EventRef | Да |
-| P100i "was death of" | E69 Death | deathEvent | *EventRef | Да |
+| P98i "was born" | E67 Birth | birthEvent | *EventRef | Да |
+| P100i "died in" | E69 Death | deathEvent | *EventRef | Да |
 | P152 has parent | E21 Person | parents | []PersonRef | Да |
 
 **Примечание**: в минимальной проекции все поля опциональны, так как не все Person имеют полные данные.
@@ -308,6 +312,31 @@ if !r.HasClass(semantic.URI("crm:E21Person")) {
 
 **Примечание о P11 и Actor**: свойство P11 "had participant" связывает Event с E39 Actor, а не с E21 Person. Это более широкий класс, включающий как Person, так и Group (E74). В минимальной проекции participants извлекаются как []ActorRef (ссылки на E39), а не как []PersonRef. Класс типа Actor не проверяется — проверяется только наличие свойства и корректность URI.
 
+### 6.4.1. Валидация связанных ресурсов
+
+**Правила валидации классов для linked Resources**:
+
+| Тип ссылки | Ожидаемый класс | Проверка |
+|------------|------------------|----------|
+| `Appellation` (P1) | E41 Appellation | Проверяется `HasClass("crm:E41Appellation")` |
+| `birthEvent` (P98i) | E67 Birth | Проверяется `HasClass("crm:E67Birth")` |
+| `deathEvent` (P100i) | E69 Death | Проверяется `HasClass("crm:E69Death")` |
+| `parents` (P152) | E21 Person | Проверяется `HasClass("crm:E21Person")` |
+| `participants` (P11) | E39 Actor | Проверяется `HasClass("crm:E39Actor")` или подклассы |
+| `types` (P2) | E55 Type | Проверяется `HasClass("crm:E55Type")` |
+| `timeSpan` (P4) | E52 Time-Span | Проверяется `HasClass("crm:E52TimeSpan")` |
+
+**Иерархия CRM и multiple instantiation**:
+- В CIDOC CRM объект может одновременно принадлежать нескольким классам (multiple instantiation).
+- E21 Person и E74 Group являются подклассами E39 Actor.
+- При проверке `ActorRef` достаточно наличия класса `crm:E39Actor` ИЛИ любого подкласса (E21 Person, E74 Group).
+- В первом прототипе принимается упрощённое правило: проверяется только наличие класса E39 Actor (или подкласса). Полная иерархическая проверка откладывается.
+
+**Минимальные проверки без SHACL**:
+- Проверка класса через `r.HasClass(expectedClassURI)` — достаточна для прототипа.
+- Не требуется полноценная CRM-валидация или SHACL-проверка.
+- Не проверяется допустимость свойств для конкретного класса (это задача следующего этапа).
+
 ### 6.5. Наличие неизвестных свойств
 
 **Сценарий**: Resource имеет свойство `crm:PXXX` (неизвестное свойство).
@@ -322,7 +351,31 @@ if !r.HasClass(semantic.URI("crm:E21Person")) {
 
 **Поведение**: проектор возвращает ошибку с кодом `CodeNotFound` и сообщением об отсутствующем ресурсе.
 
-**Альтернатива** (обсуждается): пропустить отсутствующие ссылки и логировать предупреждение. Требует решения архитектора.
+**Обоснование**: в первом прототипе принимается решение всегда возвращать ошибку при отсутствии связанного ресурса. Это гарантирует целостность данных и упрощает отладку. Альтернатива (пропуск отсутствующих ссылок с логированием предупреждения) обсуждается в §9.4 и откладывается до получения опыта эксплуатации.
+
+### 6.7. Поведение при nil Resource и nil Resolver
+
+**Сценарий**: ProjectPerson или ProjectEvent вызывается с `nil` Resource или `nil` Resolver.
+
+**Поведение**:
+- `nil` Resource → ошибка `CodeInvalid` с сообщением "Resource не может быть nil".
+- `nil` Resolver → ошибка `CodeInvalid` с сообщением "Resolver не может быть nil" (если проектору требуются linked Resources).
+
+**Обоснование**: явная проверка nil-значений предотвращает паники и делает ошибки понятными. Resolver обязателен, так как все проекции используют linked Resources.
+
+### 6.8. Некорректная внутренняя URI-ссылка
+
+**Сценарий**: свойство содержит URI вида `urn:hdm:resource:invalid-uuid` или не-внутренний URI.
+
+**Поведение**: проектор возвращает ошибку `CodeInvalid` с сообщением о некорректном формате URI.
+
+**Проверка**: используется `semantic.IsInternalRef(uri)` для валидации формата. Если URI не является валидной внутренней ссылкой — ошибка.
+
+**Пример**:
+```go
+// Свойство содержит: URI("urn:hdm:resource:not-a-uuid")
+// Результат: ошибка "некорректный формат внутренней URI-ссылки"
+```
 
 ---
 
@@ -403,16 +456,24 @@ appellationID, _ := identity.New()
 appellationRef := semantic.NewURIRef(appellationID)
 r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), appellationRef)
 
-// Linked Resource: Appellation с именем
+// Linked Resource: Appellation с именем через P190 "has symbolic content"
 appResource, _ := semantic.New()
 appResource.AddClass(semantic.URI("crm:E41Appellation"))
 nameLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
-appResource.AddProp(semantic.URI("crm:P3_hasNote"), nameLit)
+appResource.AddProp(semantic.URI("crm:P190_hasSymbolicContent"), nameLit)
 
-// P98i "was birth of" → ссылка на Birth Event
+// Регистрация linked Resource в Resolver
+resolver.Add(appResource)
+
+// P98i "was born" → ссылка на Birth Event
 birthID, _ := identity.New()
 birthRef := semantic.NewURIRef(birthID)
-r.AddProp(semantic.URI("crm:P98i_wasBirthOf"), birthRef)
+r.AddProp(semantic.URI("crm:P98i_was_born"), birthRef)
+
+// Linked Resource: Birth Event
+birthResource, _ := semantic.New()
+birthResource.AddClass(semantic.URI("crm:E67Birth"))
+resolver.Add(birthResource)
 
 // Результат (требуется Resolver для разрешения linked Resources):
 // Person {
@@ -455,21 +516,37 @@ r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), wrongLit)
 r, _ := semantic.New()
 r.AddClass(semantic.URI("crm:E5Event"))
 
-// P2 has type → ссылка на E55 Type
+// P2 has type → ссылка на E55 Type instance
 typeID, _ := identity.New()
 typeRef := semantic.NewURIRef(typeID)
 r.AddProp(semantic.URI("crm:P2_hasType"), typeRef)
 
-// P4 has time-span → time span
+// Linked Resource: E55 Type instance
+typeResource, _ := semantic.New()
+typeResource.AddClass(semantic.URI("crm:E55Type"))
+typeLabel, _ := semantic.NewLiteral("Битва", semantic.URI("xsd:string"), "")
+typeResource.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), typeLabel)
+resolver.Add(typeResource)
+
+// P4 has time-span → ссылка на E52 Time-Span
 timespanID, _ := identity.New()
 timespanRef := semantic.NewURIRef(timespanID)
 r.AddProp(semantic.URI("crm:P4_hasTimeSpan"), timespanRef)
 
+// Linked Resource: E52 Time-Span
+timespanResource, _ := semantic.New()
+timespanResource.AddClass(semantic.URI("crm:E52TimeSpan"))
+beginQual, _ := semantic.NewLiteral("1812", semantic.URI("xsd:string"), "")
+timespanResource.AddProp(semantic.URI("crm:P79_beginningIsQualifiedBy"), beginQual)
+endQual, _ := semantic.NewLiteral("1812", semantic.URI("xsd:string"), "")
+timespanResource.AddProp(semantic.URI("crm:P80_endIsQualifiedBy"), endQual)
+resolver.Add(timespanResource)
+
 // Результат (требуется Resolver):
 // Event {
 //   id: r.ID(),
-//   types: [semantic.URI("crm:E55Type")], // из resolved Resource (E55 Type instances)
-//   timeSpan: &TimeSpan{id: timespanID, begin: "...", end: "..."},
+//   types: [semantic.URI("urn:hdm:resource:<typeID>")], // ссылка на E55 Type instance
+//   timeSpan: &TimeSpan{id: timespanID, beginQualification: "1812", endQualification: "1812"},
 // }
 ```
 
@@ -562,27 +639,13 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 
 **Компромисс**: минимальная проекция игнорирует неизвестные свойства. Полная валидация — в последующих итерациях (§9.7 DEV-003).
 
-### 9.3. Рекурсивная проекция
+### 9.3. Рекурсивная проекция (решено в Fix 002)
 
-**Вопрос**: должна ли ProjectPerson рекурсивно проектировать связанные Event?
+**Решение**: для первого прототипа проекции возвращают только ссылки на ID связанных ресурсов (PersonRef, EventRef, ActorRef), без рекурсивного вложения. Рекурсивная проекция отложена до отдельной итерации с продуманной защитой от циклов.
 
-**Пример**: P98 broughtIntoLife → E67 Birth → нужно ли вызывать ProjectEvent для birth resource?
+### 9.4. Отсутствующие ссылки (решено в Fix 003)
 
-**Варианты**:
-1. Да, рекурсивно (DEV-005 рекомендация — для последующих итераций).
-2. Нет, только ссылки на ID (DEV-005 Fix 002 — для первого прототипа).
-
-**Компромисс**: рекурсивная проекция удобнее для прикладного кода, но может привести к циклам. Для первого прототипа выбраны только ссылки на ID (PersonRef, EventRef, ActorRef). Рекурсивная проекция — в последующих итерациях.
-
-### 9.4. Отсутствующие ссылки
-
-**Вопрос**: что делать, если P152 hasParent указывает на несуществующий Resource?
-
-**Варианты**:
-1. Ошибка (DEV-005 рекомендация).
-2. Пропустить ссылку и логировать предупреждение.
-
-**Компромисс**: ошибка гарантирует целостность, но может блокировать проекцию из-за неполных данных. Требует решения архитектора.
+**Решение**: для первого прототипа сохраняется CodeNotFound при отсутствии связанного Resource. Пропуск ссылок — потенциальное улучшение для последующих итераций, но текущий выбор — ошибка для гарантии целостности данных.
 
 ### 9.5. Zero-value Resource
 
@@ -632,9 +695,8 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 ### 11.2. Итерация 2: Вспомогательные функции
 
 **Scope**:
-- Реализовать `extractAppellations`, `extractTimeSpan`, `extractEventRefs`, `extractPersonRefs`.
+- Реализовать `extractAppellations`, `extractTimeSpan`, `extractEventRefs`, `extractPersonRefs`, `extractActorRefs`.
 - Обработка нескольких значений свойств.
-- Рекурсивная проекция связанных ресурсов.
 
 **Критерий завершения**: все свойства извлекаются корректно.
 
@@ -667,5 +729,7 @@ DEV-005 определяет минимальный контракт типиз�
 2. Игнорирование неизвестных свойств.
 3. Ссылки на ID связанных ресурсов вместо рекурсивного вложения (первый прототип).
 4. Проверка доменной валидности (UUIDv7) в проекторах.
+5. Валидация типов связанных ресурсов (§6.4.1): минимальные проверки без SHACL.
+6. CodeNotFound при отсутствии связанных ресурсов (§9.4).
 
 **Следующий шаг**: реализация прототипа проекций (итерация 1) и проверка гипотезы DEV-003 §9.2.
