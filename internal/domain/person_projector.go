@@ -97,7 +97,7 @@ func extractAppellations(r *semantic.Resource, resolver Resolver) ([]Appellation
 
 	result := make([]Appellation, 0, len(terms))
 	for _, term := range terms {
-		appRes, err := resolveLinkedResource(term, resolver, uriClassAppellation, uriPropIsIdentifiedBy)
+		appRes, err := resolveLinkedResource("ProjectPerson", term, resolver, uriClassAppellation, uriPropIsIdentifiedBy)
 		if err != nil {
 			return nil, err
 		}
@@ -133,7 +133,7 @@ func extractEventRef(r *semantic.Resource, predicate semantic.URI, expectedClass
 				"поле проекции одиночного EventRef не допускает неявного выбора", predicate)
 	}
 
-	linked, err := resolveLinkedResource(terms[0], resolver, expectedClass, predicate)
+	linked, err := resolveLinkedResource("ProjectPerson", terms[0], resolver, expectedClass, predicate)
 	if err != nil {
 		return nil, err
 	}
@@ -146,20 +146,29 @@ func extractEventRef(r *semantic.Resource, predicate semantic.URI, expectedClass
 //
 // При отсутствии свойства возвращает инициализированный пустой срез, не nil.
 func extractPersonRefs(r *semantic.Resource, predicate semantic.URI, resolver Resolver) ([]PersonRef, error) {
-	terms := r.Props(predicate)
-	if len(terms) == 0 {
-		return []PersonRef{}, nil
-	}
+	return extractRefs("ProjectPerson", r, predicate, uriClassPerson, resolver,
+		func(id identity.ID) PersonRef { return PersonRef{id: id} })
+}
 
-	result := make([]PersonRef, 0, len(terms))
+// extractRefs извлекает все значения свойства predicate как ссылки на linked
+// ресурсы ожидаемого класса, сохраняя исходный порядок значений (DEV-005 §4.3).
+// Требует Resolver для разрешения linked Resources и проверки их классов
+// (см. resolveLinkedResource).
+//
+// newRef строит ссылку заданного типа из ID разрешённого ресурса.
+// При отсутствии свойства возвращается инициализированный пустой срез, не nil.
+func extractRefs[T any](projector string, r *semantic.Resource, predicate, expectedClass semantic.URI,
+	resolver Resolver, newRef func(identity.ID) T,
+) ([]T, error) {
+	terms := r.Props(predicate)
+	result := make([]T, 0, len(terms))
 	for _, term := range terms {
-		linked, err := resolveLinkedResource(term, resolver, uriClassPerson, predicate)
+		linked, err := resolveLinkedResource(projector, term, resolver, expectedClass, predicate)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, PersonRef{id: linked.ID()})
+		result = append(result, newRef(linked.ID()))
 	}
-
 	return result, nil
 }
 
@@ -167,25 +176,28 @@ func extractPersonRefs(r *semantic.Resource, predicate semantic.URI, resolver Re
 // её через Resolver и проверяет, что linked Resource имеет ожидаемый класс
 // (DEV-005 §6.4.1). Возвращает linked Resource.
 //
+// projector — имя проектора-вызывающего (ProjectPerson или ProjectEvent),
+// используется в сообщениях об ошибках.
+//
 // Ошибки:
 //   - term не semantic.URI или некорректная внутренняя ссылка → CodeInvalid;
 //   - ошибка Resolver сохраняется как есть (CodeNotFound для отсутствующего ресурса);
 //   - Resolver вернул (nil, nil) → CodeInvalid;
 //   - linked Resource без ожидаемого класса → CodeInvalid.
-func resolveLinkedResource(term semantic.Term, resolver Resolver,
+func resolveLinkedResource(projector string, term semantic.Term, resolver Resolver,
 	expectedClass semantic.URI, predicate semantic.URI,
 ) (*semantic.Resource, error) {
 	ref, ok := term.(semantic.URI)
 	if !ok {
 		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-			"domain: ProjectPerson: значение %s должно быть semantic.URI, получен %T", predicate, term)
+			"domain: %s: значение %s должно быть semantic.URI, получен %T", projector, predicate, term)
 	}
 	if !semantic.IsInternalRef(ref) {
 		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-			"domain: ProjectPerson: значение %s %s не является корректной внутренней ссылкой HDM", predicate, ref)
+			"domain: %s: значение %s %s не является корректной внутренней ссылкой HDM", projector, predicate, ref)
 	}
 
-	refID, err := internalRefID(ref)
+	refID, err := internalRefID(projector, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -198,11 +210,11 @@ func resolveLinkedResource(term semantic.Term, resolver Resolver,
 	if linked == nil {
 		// Защита от некорректной реализации Resolver: (nil, nil) недопустим.
 		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-			"domain: ProjectPerson: Resolver вернул nil Resource без ошибки для ссылки %s", ref)
+			"domain: %s: Resolver вернул nil Resource без ошибки для ссылки %s", projector, ref)
 	}
 	if !linked.HasClass(expectedClass) {
 		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-			"domain: ProjectPerson: linked ресурс %s не имеет класс %s", ref, expectedClass)
+			"domain: %s: linked ресурс %s не имеет класс %s", projector, ref, expectedClass)
 	}
 
 	return linked, nil
@@ -235,11 +247,13 @@ func projectAppellation(appRes *semantic.Resource) (Appellation, error) {
 // urn:hdm:resource:<uuidv7>. Вызов должен выполняться после проверки
 // semantic.IsInternalRef; повторная проверка формата оставлена для защиты
 // от расхождения форматов в будущем.
-func internalRefID(ref semantic.URI) (identity.ID, error) {
+//
+// projector — имя проектора-вызывающего, используется в сообщении об ошибке.
+func internalRefID(projector string, ref semantic.URI) (identity.ID, error) {
 	id, err := identity.Parse(strings.TrimPrefix(string(ref), uriInternalRefPrefix))
 	if err != nil {
 		return identity.ID{}, domainerrors.Wrap(err, domainerrors.CodeInvalid,
-			"domain: ProjectPerson: некорректная внутренняя ссылка "+string(ref))
+			"domain: "+projector+": некорректная внутренняя ссылка "+string(ref))
 	}
 	return id, nil
 }
