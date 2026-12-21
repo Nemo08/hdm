@@ -426,7 +426,8 @@ type Resource struct {
 // URI — универсальный идентификатор ресурса или свойства.
 type URI string
 
-// Term — значение: URI (связь) или Literal (значение).
+// Term — значение: URI (связь), Resource reference (внутренняя ссылка) или Literal (значение).
+// Внутренняя ссылка на другой Resource представляется как URI с UUIDv7 (см. §3.2.1).
 type Term interface{}
 
 type Literal struct {
@@ -451,6 +452,43 @@ func (r *Resource) RemoveProp(predicate URI, term Term)
 3. **Extensions**: поддержка CRMgeo, CRMsci и т.д. через namespaces (например, `crmgeo:E53Place`).
 4. **Unknown constructs**: triples с неизвестными predicates сохраняются как есть, без интерпретации (см. §6).
 5. **Сохранность данных**: HDM сохраняет все RDF-утверждения (triples), даже если не понимает predicate или class. Это базовое требование AGENTS.md §9.
+
+### 3.2.1. Внутренние ссылки на Resource в семантическом графе
+
+**Проблема**: модель `Resource + map[URI][]Term` определяет Term как URI или Literal, но не описывает, как один Resource ссылается на другой внутри графа (например, после преобразования blank node в UUIDv7).
+
+**Решение**: внутренняя ссылка на Resource представляется как **URI с UUIDv7**.
+
+**Механизм**:
+
+1. Каждый Resource имеет UUIDv7 (`identity.ID`), который может быть сериализован как строка в формате UUID (например, `0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b5`).
+2. При создании связи между Resource (например, после преобразования blank node) используется predicate, object которого — URI с UUIDv7 целевого Resource.
+3. При разборе графа HDM проверяет, является ли URI валидным UUIDv7. Если да — это внутренняя ссылка на Resource. Если нет — это внешний URI (IRI или другой идентификатор).
+
+**Пример**:
+
+```
+Person1 (UUID: 0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b5)
+  props:
+    crm:P152HasParent: [
+      "0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b6"  // URI с UUIDv7 = ссылка на Person2
+    ]
+```
+
+**Разграничение**:
+
+- **Внутренняя ссылка**: URI, который является валидным UUIDv7 → ссылка на Resource внутри HDM.
+- **Внешний URI**: URI, который не является UUIDv7 → IRI или другой идентификатор (Source IRI, External ID).
+
+**Преимущества подхода**:
+
+- Не требует изменения модели `Resource + map[URI][]Term`.
+- UUIDv7 уже используется как identifier Resource, поэтому сериализация естественна.
+- Разграничение внутренних и внешних ссылок выполняется по формату UUID.
+
+**Ограничение**: URI с UUIDv7 не может одновременно быть Source IRI или External ID (они не являются UUIDv7). Это исключает коллизии между внутренними и внешними идентификаторами.
+
+**Вывод**: Term может быть URI с UUIDv7 (внутренняя ссылка), URI без UUIDv7 (внешний ресурс) или Literal (значение). Это согласуется с моделью §3.2 и обеспечивает непротиворечивость контракта.
 
 ### 3.3. Прикладной слой
 
@@ -725,7 +763,7 @@ Person1 (E21 Person) --[crm:P152HasParent]--> Person2 (E21 Person)
 Утверждение об атрибуте (Attribute Assignment):
 AttributeAssignment (E13) --[crm:P140AssignedAttributeTo]--> Person1 (E21)
 AttributeAssignment --[crm:P141Assigned]--> Person2 (E21, как значение атрибута)
-AttributeAssignment --[crm:P177AssignedPropertyType]--> "parent" (E55 Type)
+AttributeAssignment --[crm:P177AssignedPropertyType]--> PropertyType "parent" (E55 Type, как ресурс с меткой)
 AttributeAssignment --[crm:P14CarriedOutBy]--> Researcher (E21 Person или E74 Group)
 
 Примечание по CIDOC CRM 7.1.3:
@@ -735,7 +773,8 @@ AttributeAssignment --[crm:P14CarriedOutBy]--> Researcher (E21 Person или E74
   Свойство связывает Activity присвоения с присвоенным значением (attribute).
   Значение должно быть представлено как CRM-ресурс, а не как строковый литерал.
 - P177 AssignedPropertyType: domain E13 Attribute Assignment, range E55 Type.
-  Свойство указывает тип присваемого свойства (например, "parent", "birth place").
+  Свойство указывает тип присваемого свойства. Тип свойства (например, "parent")
+  представляется как ресурс E55 Type с соответствующей меткой, а не как строковый литерал.
 - P14 CarriedOutBy: domain E7 Activity (E13 — подкласс E7), range E39 Actor.
   Свойство указывает Actor, выполнившего Activity.
 - Связь с источником (E31 Document) выполняется через внешнюю индексацию или
