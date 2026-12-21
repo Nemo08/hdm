@@ -643,40 +643,40 @@ const (
 
 **Различия между идентификаторами**:
 
-| Тип идентификатора | Описание | Стабильность | Область действия | Пример |
-|--------------------|----------|--------------|------------------|--------|
-| **UUIDv7 (HDM internal)** | Внутренний идентификатор HDM, присваивается при создании ресурса. | Постоянная (в рамках HDM) | HDM Layer | `0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b5` |
-| **Source IRI (RDF resource)** | IRI ресурса из исходного RDF-графа. Сохраняется как **metadata** (не identifier) для interoperability. | Постоянная (если IRI не "устарел") | Web / Linked Data | `http://www.wikidata.org/entity/Q42` |
-| **Blank Node** | Локально скоупированный идентификатор внутри RDF-документа или store. | Локальная (не переносится между документами) | RDF Graph / Dataset | `_:b1`, `_:node42` |
-| **External ID** | Идентификатор во внешней системе (Wikidata QID, GeoNames ID, Getty TGN). Не является IRI ресурса в RDF. | Зависит от внешней системы | Внешняя система | `wd:Q42`, `geonames:2988507` |
-| **Correspondence** | Отдельный объект HDM, связывающий HDM-ресурс с внешним ID или другим ресурсом. | Зависит от HDM | HDM Layer | `Correspondence{sourceResource: uuid, targetIdentifier: "wd:Q42"}` |
+| Тип идентификатора | Описание | Сохранение в HDM | Стабильность | Область действия | Пример |
+|--------------------|----------|------------------|--------------|------------------|--------|
+| **UUIDv7 (HDM internal)** | Внутренний идентификатор HDM, присваивается при создании ресурса. | Primary key в semantic layer | Постоянная (в рамках HDM) | HDM Layer | `0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b5` |
+| **Source IRI (RDF resource)** | IRI ресурса из исходного RDF-графа. Сохраняется как **metadata** (не identifier) для interoperability. | Prop в semantic layer, индекс в Infrastructure layer | Постоянная (если IRI не "устарел") | Web / Linked Data | `http://www.wikidata.org/entity/Q42` |
+| **Blank Node** | Локально скоупированный идентификатор внутри RDF-документа или store. | **Не сохраняется** (локален для RDF-документа) | Локальная (не переносится между документами) | RDF Graph / Dataset | `_:b1`, `_:node42` |
+| **External ID** | Идентификатор во внешней системе (Wikidata QID, GeoNames ID, Getty TGN). Не является IRI ресурса в RDF. | Prop в semantic layer (ExternalIdentifier) | Зависит от внешней системы | Внешняя система | `wd:Q42`, `geonames:2988507` |
+| **Correspondence** | Отдельный объект HDM, связывающий HDM-ресурс с внешним ID или другим ресурсом. | Отдельная сущность в semantic layer | Зависит от HDM | HDM Layer | `Correspondence{sourceResource: uuid, targetIdentifier: "wd:Q42", provenance: ...}` |
 
 **Разграничение понятий**:
 
-- **Source IRI** — это идентификатор ресурса **в RDF-графе**, откуда были импортированы данные. HDM сохраняет его как metadata (`rdf:about` или кастомный predicate), но **не использует** как identifier внутри HDM.
-- **External ID** — это идентификатор **во внешней системе** (Wikidata, GeoNames). HDM сохраняет его как `ExternalIdentifier` prop, но соответствие между HDM-ресурсом и External ID — это **отдельный объект** `Correspondence`.
-- **UUIDv7** — это **единственный** identifier ресурса внутри HDM. Все другие идентификаторы — это metadata или внешние ссылки.
+- **Source IRI** — это идентификатор ресурса **в RDF-графе**, откуда были импортированы данные. HDM сохраняет его как **prop** в semantic layer (например, `hdm:sourceIRI`), а индексация для поиска по Source IRI выполняется на **Infrastructure layer**. Source IRI **не является** identifier внутри HDM.
+- **External ID** — это идентификатор **во внешней системе** (Wikidata, GeoNames). HDM сохраняет его как **prop** (`ExternalIdentifier` в semantic layer). Соответствие между HDM-ресурсом и External ID выражается через объект **`Correspondence`** (отдельная сущность с provenance).
+- **UUIDv7** — это **единственный** identifier ресурса внутри HDM. Все другие идентификаторы — это metadata (Source IRI) или внешние ссылки (External ID), выражаемые через props или Correspondence.
 
 **Правила импорта RDF** (см. §5.3 для детальных сценариев):
 
-1. **Ресурс с IRI**:
+1. **Ресурс с Source IRI**:
    - HDM присваивает UUIDv7 при первом импорте.
-   - Source IRI сохраняется как metadata (например, `rdf:about` или кастомный predicate `hdm:sourceIRI`).
-   - При повторном импорте того же IRI: HDM **находит** существующий ресурс по сохранённому Source IRI (индексация на Infrastructure layer).
+   - Source IRI сохраняется как **prop** в semantic layer (predicate `hdm:sourceIRI`).
+   - При повторном импорте того же IRI: Infrastructure layer использует индекс по Source IRI для **нахождения** существующего ресурса (UUIDv7).
    - Source IRI **не является** primary identifier ресурса в HDM.
 
-2. **Ресурс без IRI (blank node)**:
+2. **Ресурс без Source IRI (blank node)**:
    - HDM присваивает UUIDv7.
-   - Blank node **не сохраняется** как identifier (он не переносим).
+   - Blank node identifier **не сохраняется** как prop или identifier (он не переносим).
    - Структура графа (какие triples связывают blank node с другими ресурсами) сохраняется.
    - При экспорте: blank node может быть восстановлен (если исходный RDF-документ содержит его structure) или Skolemized (заменён на IRI вида `http://example.com/.well-known/genid/<uuid>`).
 
 3. **Ресурс с External ID**:
-   - External ID сохраняется как prop (`ExternalIdentifier` в semantic layer).
+   - External ID сохраняется как **prop** (`ExternalIdentifier` в semantic layer).
    - HDM **не использует** External ID для автоматического слияния ресурсов.
-   - Соответствие между HDM-ресурсом и External ID создаётся как `Correspondence` (отдельный объект с provenance).
+   - Соответствие между HDM-ресурсом и External ID создаётся как объект **`Correspondence`** (отдельная сущность с provenance).
 
-**Ключевое правило**: UUIDv7 — это **внутренний** identifier HDM. Source IRI и External ID — это **внешние** идентификаторы, сохраняемые как metadata или props. `Correspondence` — это **явное утверждение** о связи между HDM-ресурсом и внешним ID.
+**Ключевое правило**: UUIDv7 — это **внутренний** identifier HDM. Source IRI и External ID — это **внешние** идентификаторы, сохраняемые как **props** в semantic layer. `Correspondence` — это **отдельная сущность**, выражающая связь между HDM-ресурсом и внешним ID.
 
 **Опасения**:
 
@@ -714,16 +714,19 @@ Person1 (E21 Person) --[crm:P152HasParent]--> Person2 (E21 Person)
 Утверждение об атрибуте (Attribute Assignment):
 AttributeAssignment (E13) --[crm:P140AssignedAttributeTo]--> Person1 (E21)
 AttributeAssignment --[crm:P141Assigned]--> "parent: Person2" (E21 URI)
-AttributeAssignment --[crm:P14iWasInformedBy]--> Source (E31 Document)
+AttributeAssignment --[crm:P14CarriedOutBy]--> Researcher (E21 Person или E74 Group)
+AttributeAssignment --[crm:P1IsIdentifiedBy]--> Source (E31 Document, через external reference)
 
 Примечание по CIDOC CRM 7.1.3:
 - P140 AssignedAttributeTo: domain E13 Attribute Assignment, range E1 CRM Entity.
   Свойство связывает Activity присвоения атрибута с Entity, которому присвоен атрибут.
 - P141 Assigned: domain E13 Attribute Assignment, range E1 CRM Entity.
   Свойство связывает Activity присвоения с присвоенным значением (attribute).
-- P14i WasInformedBy: domain E13 Attribute Assignment (подкласс E7 Activity),
-  range E74 Group (источник информации).
-  Свойство указывает на источник сведений, по которому было выполнено присвоение.
+- P14 CarriedOutBy: domain E7 Activity (E13 — подкласс E7), range E39 Actor.
+  Свойство указывает Actor, выполнившего Activity.
+- Связь с источником (E31 Document) выполняется через внешнюю индексацию или
+  через свойство E13 → E31 в приложениях, использующих CRM dig/sci extensions.
+  В базовой CRM нет свойства P14i WasInformedBy.
 ```
 
 **Проверка множественной инстанциации (multiple instantiation) в CRM 7.1.3**:
@@ -854,24 +857,24 @@ Domain Core содержит **минимальный набор понятий*
 
 **Сценарий 1: Ресурс с Source IRI**
 
-1. HDM извлекает Source IRI из RDF-графа (атрибут `rdf:about` или subject triple).
-2. Проверяет наличие индекса Source IRI в HDM Layer (Infrastructure layer).
-3. Если ресурс с этим Source IRI найден — использует существующий ресурс (UUIDv7).
-4. Если ресурс не найден — создаёт новый ресурс с UUIDv7 и сохраняет Source IRI как metadata (prop `hdm:sourceIRI`).
+1. HDM извлекает Source IRI из RDF-графа (subject triple или attribute `rdf:about`).
+2. Infrastructure layer проверяет наличие индекса по Source IRI.
+3. Если ресурс с этим Source IRI найден в индексе — используется существующий ресурс (UUIDv7).
+4. Если ресурс не найден — создаётся новый ресурс с UUIDv7 и Source IRI сохраняется как **prop** в semantic layer (predicate `hdm:sourceIRI`).
 5. Source IRI **не используется** как identifier внутри HDM; UUIDv7 — единственный identifier.
 
 **Сценарий 2: Ресурс без Source IRI (blank node)**
 
 1. HDM присваивает UUIDv7 при импорте.
-2. Blank node identifier **не сохраняется** как identifier (он локален для RDF-документа).
+2. Blank node identifier **не сохраняется** ни как prop, ни как identifier (он локален для RDF-документа).
 3. Структура связей (triples с blank node как subject/object) сохраняется.
 4. При экспорте: blank node может быть восстановлен или Skolemized (см. §2.2.1 и §3.5.1).
 
 **Сценарий 3: Ресурс с External ID (Wikidata, GeoNames, ...)**
 
-1. External ID сохраняется как `ExternalIdentifier` prop в семантическом слое.
+1. External ID сохраняется как **prop** `ExternalIdentifier` в semantic layer.
 2. HDM **не выполняет** автоматический поиск и слияние с существующими ресурсами.
-3. Если пользователь хочет связать HDM-ресурс с внешним ID — создаётся объект `Correspondence` (см. §3.5.1).
+3. Если пользователь хочет связать HDM-ресурс с внешним ID — создаётся объект **`Correspondence`** (отдельная сущность в semantic layer, см. §3.5.1).
 4. `Correspondence` фиксирует provenance: кто создал связь, когда, на каком основании.
 
 **Ключевое правило**: HDM **не выполняет автоматическое слияние** ресурсов на основании совпадения атрибутов, Source IRI или External ID. Все слияния выполняются как явное действие пользователя с созданием `Correspondence` и сохранением provenance.
