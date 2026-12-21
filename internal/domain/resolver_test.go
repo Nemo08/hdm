@@ -45,7 +45,10 @@ func TestInMemoryResolverAddAndResolve(t *testing.T) {
 func TestInMemoryResolverPreservesIdentity(t *testing.T) {
 	r := NewInMemoryResolver()
 
-	res, _ := semantic.New()
+	res, err := semantic.New()
+	if err != nil {
+		t.Fatalf("semantic.New() вернул ошибку: %v", err)
+	}
 	if err := r.Add(&res); err != nil {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
@@ -111,10 +114,19 @@ func TestInMemoryResolverResolveZeroID(t *testing.T) {
 func TestInMemoryResolverReAddReplaces(t *testing.T) {
 	r := NewInMemoryResolver()
 
-	first, _ := semantic.New()
-	second, _ := semantic.New()
+	first, err := semantic.New()
+	if err != nil {
+		t.Fatalf("semantic.New() вернул ошибку: %v", err)
+	}
+	second, err := semantic.New()
+	if err != nil {
+		t.Fatalf("semantic.New() вернул ошибку: %v", err)
+	}
 
 	if err := r.Add(&first); err != nil {
+		t.Fatalf("Add() вернул ошибку: %v", err)
+	}
+	if err := r.Add(&second); err != nil {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
@@ -132,10 +144,7 @@ func TestInMemoryResolverReAddReplaces(t *testing.T) {
 		t.Fatal("повторная регистрация не заменила ранее зарегистрированный Resource")
 	}
 
-	// Другой ID не затронут.
-	if err := r.Add(&second); err != nil {
-		t.Fatalf("Add() вернул ошибку: %v", err)
-	}
+	// Другой ID не затронут заменой.
 	gotSecond, err := r.Resolve(second.ID())
 	if err != nil || gotSecond != &second {
 		t.Fatalf("второй ресурс разрешён неверно: %v, %v", gotSecond, err)
@@ -146,7 +155,10 @@ func TestInMemoryResolverReAddReplaces(t *testing.T) {
 func TestInMemoryResolverDoesNotCreateIDs(t *testing.T) {
 	r := NewInMemoryResolver()
 
-	res, _ := semantic.New()
+	res, err := semantic.New()
+	if err != nil {
+		t.Fatalf("semantic.New() вернул ошибку: %v", err)
+	}
 	originalID := res.ID()
 
 	if err := r.Add(&res); err != nil {
