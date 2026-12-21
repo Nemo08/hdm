@@ -678,6 +678,17 @@ const (
 
 **Ключевое правило**: UUIDv7 — это **внутренний** identifier HDM. Source IRI и External ID — это **внешние** идентификаторы, сохраняемые как **props** в semantic layer. `Correspondence` — это **отдельная сущность**, выражающая связь между HDM-ресурсом и внешним ID.
 
+**Разграничение ExternalIdentifier и Correspondence**:
+
+- **ExternalIdentifier (prop)** — это **значение** идентификатора во внешней системе (например, `wd:Q42`). Хранится как prop в semantic layer, выражает «этот ресурс имеет такой-то внешний ID».
+- **Correspondence (сущность)** — это **утверждение** о связи между HDM-ресурсом и внешним ID (или другим ресурсом). Хранится как отдельная сущность с provenance (кто создал, когда, на каком основании).
+
+**Пример**:
+- Resource A имеет prop `ExternalIdentifier = "wd:Q42"` — это просто значение.
+- Correspondence {sourceResource: Resource A, targetIdentifier: "wd:Q42", provenance: {...}} — это утверждение о том, что Resource A **соответствует**wd:Q42, с указанием источника и контекста.
+
+**Вывод**: ExternalIdentifier — это данные, Correspondence — это отношение с метаданными. Оба механизма могут сосуществовать, но Correspondence используется, когда нужно зафиксировать **решение** о соответствии, а не просто значение.
+
 **Опасения**:
 
 - **Blank nodes не portability**: если HDM экспортирует данные в RDF и затем импортирует обратно, blank nodes могут быть потеряны или Skolemized. Это требует явного решения о стратегии сохранения.
@@ -713,20 +724,25 @@ Person1 (E21 Person) --[crm:P152HasParent]--> Person2 (E21 Person)
 
 Утверждение об атрибуте (Attribute Assignment):
 AttributeAssignment (E13) --[crm:P140AssignedAttributeTo]--> Person1 (E21)
-AttributeAssignment --[crm:P141Assigned]--> "parent: Person2" (E21 URI)
+AttributeAssignment --[crm:P141Assigned]--> Person2 (E21, как значение атрибута)
+AttributeAssignment --[crm:P177AssignedPropertyType]--> "parent" (E55 Type)
 AttributeAssignment --[crm:P14CarriedOutBy]--> Researcher (E21 Person или E74 Group)
-AttributeAssignment --[crm:P1IsIdentifiedBy]--> Source (E31 Document, через external reference)
 
 Примечание по CIDOC CRM 7.1.3:
 - P140 AssignedAttributeTo: domain E13 Attribute Assignment, range E1 CRM Entity.
   Свойство связывает Activity присвоения атрибута с Entity, которому присвоен атрибут.
 - P141 Assigned: domain E13 Attribute Assignment, range E1 CRM Entity.
   Свойство связывает Activity присвоения с присвоенным значением (attribute).
+  Значение должно быть представлено как CRM-ресурс, а не как строковый литерал.
+- P177 AssignedPropertyType: domain E13 Attribute Assignment, range E55 Type.
+  Свойство указывает тип присваемого свойства (например, "parent", "birth place").
 - P14 CarriedOutBy: domain E7 Activity (E13 — подкласс E7), range E39 Actor.
   Свойство указывает Actor, выполнившего Activity.
 - Связь с источником (E31 Document) выполняется через внешнюю индексацию или
   через свойство E13 → E31 в приложениях, использующих CRM dig/sci extensions.
   В базовой CRM нет свойства P14i WasInformedBy.
+- P1 IsIdentifiedBy: domain E1 CRM Entity, range E41 Appellation.
+  Используется для связывания Entity с именем или обозначением (не для ссылок на источники).
 ```
 
 **Проверка множественной инстанциации (multiple instantiation) в CRM 7.1.3**:
@@ -867,8 +883,16 @@ Domain Core содержит **минимальный набор понятий*
 
 1. HDM присваивает UUIDv7 при импорте.
 2. Blank node identifier **не сохраняется** ни как prop, ни как identifier (он локален для RDF-документа).
-3. Структура связей (triples с blank node как subject/object) сохраняется.
-4. При экспорте: blank node может быть восстановлен или Skolemized (см. §2.2.1 и §3.5.1).
+3. **Сохраняется структура связей**: triples с blank node как subject/object преобразуются в triples с UUIDv7.
+4. **Не сохраняется исходное представление**: при экспорте blank nodes не восстанавливаются автоматически.
+5. Для interoperability возможна Skolemization: blank node заменяется на IRI вида `http://example.com/.well-known/genid/<uuid>`.
+
+**Разграничение гарантий**:
+
+- **Гарантия 1 — сохранение структуры графа**: после внутреннего отображения blank nodes на UUIDv7 все связи сохраняются, граф остаётся связным.
+- **Гарантия 2 — сохранение исходных RDF terms**: **не гарантируется**. Blank nodes не являются RDF terms в модели HDM, поэтому исходное представление не может быть восстановлено без дополнительной информации (например, исходного RDF-документа).
+
+**Вывод**: HDM сохраняет семантическую структуру графа, но не гарантирует сохранность исходных RDF terms для blank nodes. Это ограничение модели (см. §3.2 и §6.1).
 
 **Сценарий 3: Ресурс с External ID (Wikidata, GeoNames, ...)**
 
@@ -912,12 +936,14 @@ Domain Core содержит **минимальный набор понятий*
 2. Если конструкция поддерживается (Full/Partial) — создаётся проекция.
 3. Если не поддерживается (Read-only/Opaque) — сохраняется как есть.
 4. Если неизвестна — сохраняется как есть, без потери.
+5. Blank nodes преобразуются в UUIDv7 (см. §5.3, сценарий 2).
 
 При экспорте:
 
 1. Все triples экспортируются, включая неизвестные.
 2. Экспорт включает отчёт о потерянной семантике (драфт §7.3).
-3. Named graphs и blank nodes из исходного RDF Dataset **не восстанавливаются** автоматически (см. §2.2.1).
+3. **Ограничение**: named graphs из исходного RDF Dataset **не восстанавливаются** автоматически (см. §2.2.1).
+4. **Ограничение**: blank nodes из исходного RDF-графа **не восстанавливаются** автоматически. Сохраняется только структура связей (через UUIDv7), но не исходные RDF terms (см. §5.3, сценарий 2).
 
 ### 6.4. UI
 
