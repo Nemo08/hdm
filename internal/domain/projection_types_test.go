@@ -51,10 +51,10 @@ func TestPersonFields(t *testing.T) {
 	if names[0].ID() != appID || names[0].Value() != "Иван" || names[0].Datatype() != semantic.URI("xsd:string") {
 		t.Fatalf("поля Appellation прочитаны неверно: %+v", names[0])
 	}
-	if p.BirthEvent() != birth {
+	if p.BirthEvent() == nil || p.BirthEvent().ID() != birthID {
 		t.Fatal("BirthEvent() вернул unexpected ссылку")
 	}
-	if p.DeathEvent() != death {
+	if p.DeathEvent() == nil || p.DeathEvent().ID() != deathID {
 		t.Fatal("DeathEvent() вернул unexpected ссылку")
 	}
 	parents := p.Parents()
@@ -131,7 +131,7 @@ func TestEventFields(t *testing.T) {
 	if len(types) != 1 || types[0] != typeURI {
 		t.Fatalf("Types() прочитаны неверно: %+v", types)
 	}
-	if e.TimeSpan() != ts {
+	if e.TimeSpan() == nil || e.TimeSpan().ID() != ts.id {
 		t.Fatal("TimeSpan() вернул unexpected ссылку")
 	}
 	if e.TimeSpan().BeginQualification() != "1812" || e.TimeSpan().EndQualification() != "1812" {
@@ -178,6 +178,70 @@ func TestEventSlicesAreCopies(t *testing.T) {
 
 	if e.participants[0].ID().IsZero() {
 		t.Fatal("изменение полученного среза Participants() повлияло на Event")
+	}
+}
+
+// Review Fix 001: геттеры ссылок должны возвращать копии,
+// изменение которых не влияет на внутреннее состояние проекции.
+func TestPointerGettersReturnCopies(t *testing.T) {
+	birthID := newTestID(t)
+	deathID := newTestID(t)
+	tsID := newTestID(t)
+
+	p := Person{
+		birthEvent: &EventRef{id: birthID},
+		deathEvent: &EventRef{id: deathID},
+	}
+
+	birth := p.BirthEvent()
+	if birth == nil {
+		t.Fatal("BirthEvent() вернула nil")
+	}
+	birth.id = newTestID(t)
+	if p.birthEvent.ID() != birthID {
+		t.Fatal("изменение через BirthEvent() повлияло на Person")
+	}
+	if p.BirthEvent().ID() != birthID {
+		t.Fatal("повторный вызов BirthEvent() вернул изменённое значение")
+	}
+
+	death := p.DeathEvent()
+	if death == nil {
+		t.Fatal("DeathEvent() вернула nil")
+	}
+	death.id = newTestID(t)
+	if p.deathEvent.ID() != deathID {
+		t.Fatal("изменение через DeathEvent() повлияло на Person")
+	}
+	if p.DeathEvent().ID() != deathID {
+		t.Fatal("повторный вызов DeathEvent() вернул изменённое значение")
+	}
+
+	e := Event{
+		timeSpan: &TimeSpan{
+			id:                 tsID,
+			beginQualification: "1812",
+			endQualification:   "1812",
+		},
+	}
+
+	ts := e.TimeSpan()
+	if ts == nil {
+		t.Fatal("TimeSpan() вернула nil")
+	}
+	ts.id = newTestID(t)
+	ts.beginQualification = "изменено"
+	ts.endQualification = "изменено"
+	if e.timeSpan.ID() != tsID ||
+		e.timeSpan.beginQualification != "1812" ||
+		e.timeSpan.endQualification != "1812" {
+		t.Fatal("изменение через TimeSpan() повлияло на Event")
+	}
+	repeated := e.TimeSpan()
+	if repeated.ID() != tsID ||
+		repeated.BeginQualification() != "1812" ||
+		repeated.EndQualification() != "1812" {
+		t.Fatal("повторный вызов TimeSpan() вернул изменённое значение")
 	}
 }
 

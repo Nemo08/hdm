@@ -53,16 +53,26 @@ func (p Person) Names() []Appellation {
 	return copyAppellations(p.names)
 }
 
-// BirthEvent возвращает ссылку на событие рождения (P98i "was born")
+// BirthEvent возвращает копию ссылки на событие рождения (P98i "was born")
 // или nil, если связь отсутствует.
+// Возвращаемый указатель не связан с внутренним состоянием Person.
 func (p Person) BirthEvent() *EventRef {
-	return p.birthEvent
+	if p.birthEvent == nil {
+		return nil
+	}
+	ref := *p.birthEvent
+	return &ref
 }
 
-// DeathEvent возвращает ссылку на событие смерти (P100i "died in")
+// DeathEvent возвращает копию ссылки на событие смерти (P100i "died in")
 // или nil, если связь отсутствует.
+// Возвращаемый указатель не связан с внутренним состоянием Person.
 func (p Person) DeathEvent() *EventRef {
-	return p.deathEvent
+	if p.deathEvent == nil {
+		return nil
+	}
+	ref := *p.deathEvent
+	return &ref
 }
 
 // Parents возвращает копию списка ссылок на родителей Person (P152).

@@ -46,10 +46,15 @@ func (e Event) Types() []semantic.URI {
 	return result
 }
 
-// TimeSpan возвращает ссылку на временной диапазон события (P4)
+// TimeSpan возвращает копию ссылки на временной диапазон события (P4)
 // или nil, если связь отсутствует.
+// Возвращаемый указатель не связан с внутренним состоянием Event.
 func (e Event) TimeSpan() *TimeSpan {
-	return e.timeSpan
+	if e.timeSpan == nil {
+		return nil
+	}
+	ts := *e.timeSpan
+	return &ts
 }
 
 // Participants возвращает копию списка ссылок на участников события (P11).
