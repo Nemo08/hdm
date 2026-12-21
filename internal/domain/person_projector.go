@@ -12,8 +12,13 @@ import (
 const (
 	uriClassPerson         = semantic.URI("crm:E21Person")
 	uriClassAppellation    = semantic.URI("crm:E41Appellation")
+	uriClassBirth          = semantic.URI("crm:E67Birth")
+	uriClassDeath          = semantic.URI("crm:E69Death")
 	uriPropIsIdentifiedBy  = semantic.URI("crm:P1_isIdentifiedBy")
 	uriPropSymbolicContent = semantic.URI("crm:P190_hasSymbolicContent")
+	uriPropWasBorn         = semantic.URI("crm:P98i_was_born")
+	uriPropDiedIn          = semantic.URI("crm:P100i_died_in")
+	uriPropHasParent       = semantic.URI("crm:P152_has_parent")
 
 	uriInternalRefPrefix = "urn:hdm:resource:"
 )
@@ -24,7 +29,10 @@ const (
 //   - ID проекции совпадает с ID исходного Resource;
 //   - P1 "is identified by" извлекает linked E41 Appellation через Resolver
 //     в исходном порядке значений (см. extractAppellations);
-//   - связи P98i, P100i и P152 пока не извлекаются (отдельная итерация);
+//   - P98i "was born" и P100i "died in" извлекаются как одиночные ссылки
+//     на linked E67 Birth и E69 Death (см. extractEventRef);
+//   - P152 "has parent" извлекает все ссылки на linked E21 Person
+//     в исходном порядке значений (см. extractPersonRefs);
 //   - исходные Resources не изменяются;
 //   - рекурсивная проекция связанных ресурсов не выполняется.
 func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
@@ -50,9 +58,27 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 		return nil, err
 	}
 
+	birthEvent, err := extractEventRef(r, uriPropWasBorn, uriClassBirth, resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	deathEvent, err := extractEventRef(r, uriPropDiedIn, uriClassDeath, resolver)
+	if err != nil {
+		return nil, err
+	}
+
+	parents, err := extractPersonRefs(r, uriPropHasParent, resolver)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Person{
-		id:    r.ID(),
-		names: names,
+		id:         r.ID(),
+		names:      names,
+		birthEvent: birthEvent,
+		deathEvent: deathEvent,
+		parents:    parents,
 	}, nil
 }
 
@@ -71,34 +97,9 @@ func extractAppellations(r *semantic.Resource, resolver Resolver) ([]Appellation
 
 	result := make([]Appellation, 0, len(terms))
 	for _, term := range terms {
-		ref, ok := term.(semantic.URI)
-		if !ok {
-			return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-				"domain: ProjectPerson: значение P1 должно быть semantic.URI, получен %T", term)
-		}
-		if !semantic.IsInternalRef(ref) {
-			return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-				"domain: ProjectPerson: значение P1 %s не является корректной внутренней ссылкой HDM", ref)
-		}
-
-		refID, err := internalRefID(ref)
+		appRes, err := resolveLinkedResource(term, resolver, uriClassAppellation, uriPropIsIdentifiedBy)
 		if err != nil {
 			return nil, err
-		}
-
-		appRes, err := resolver.Resolve(refID)
-		if err != nil {
-			// Ошибка Resolver сохраняется как есть (CodeNotFound для отсутствующего ресурса).
-			return nil, err
-		}
-		if appRes == nil {
-			// Защита от некорректной реализации Resolver: (nil, nil) недопустим.
-			return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-				"domain: ProjectPerson: Resolver вернул nil Resource без ошибки для ссылки %s", ref)
-		}
-		if !appRes.HasClass(uriClassAppellation) {
-			return nil, domainerrors.Newf(domainerrors.CodeInvalid,
-				"domain: ProjectPerson: linked ресурс %s не имеет класс crm:E41Appellation", ref)
 		}
 
 		app, err := projectAppellation(appRes)
@@ -109,6 +110,102 @@ func extractAppellations(r *semantic.Resource, resolver Resolver) ([]Appellation
 	}
 
 	return result, nil
+}
+
+// extractEventRef извлекает ссылку на событие (P98i "was born" или
+// P100i "died in") как *EventRef (DEV-005 §4.3). Требует Resolver для
+// разрешения linked Resource и проверки ожидаемого класса (E67 Birth
+// или E69 Death).
+//
+// При отсутствии свойства возвращает nil. Поле модели проекции одиночное:
+// при нескольких значениях свойства возвращается CodeInvalid — молчаливый
+// выбор первого значения и отбрасывание дополнительных значений не допускаются.
+func extractEventRef(r *semantic.Resource, predicate semantic.URI, expectedClass semantic.URI,
+	resolver Resolver,
+) (*EventRef, error) {
+	terms := r.Props(predicate)
+	if len(terms) == 0 {
+		return nil, nil
+	}
+	if len(terms) > 1 {
+		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
+			"domain: ProjectPerson: свойство %s имеет несколько значений, "+
+				"поле проекции одиночного EventRef не допускает неявного выбора", predicate)
+	}
+
+	linked, err := resolveLinkedResource(terms[0], resolver, expectedClass, predicate)
+	if err != nil {
+		return nil, err
+	}
+	return &EventRef{id: linked.ID()}, nil
+}
+
+// extractPersonRefs извлекает все ссылки на родителей (P152 "has parent")
+// как []PersonRef в исходном порядке значений свойства (DEV-005 §4.3).
+// Требует Resolver для разрешения linked E21 Resources.
+//
+// При отсутствии свойства возвращает инициализированный пустой срез, не nil.
+func extractPersonRefs(r *semantic.Resource, predicate semantic.URI, resolver Resolver) ([]PersonRef, error) {
+	terms := r.Props(predicate)
+	if len(terms) == 0 {
+		return []PersonRef{}, nil
+	}
+
+	result := make([]PersonRef, 0, len(terms))
+	for _, term := range terms {
+		linked, err := resolveLinkedResource(term, resolver, uriClassPerson, predicate)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, PersonRef{id: linked.ID()})
+	}
+
+	return result, nil
+}
+
+// resolveLinkedResource проверяет term как внутреннюю ссылку HDM, разрешает
+// её через Resolver и проверяет, что linked Resource имеет ожидаемый класс
+// (DEV-005 §6.4.1). Возвращает linked Resource.
+//
+// Ошибки:
+//   - term не semantic.URI или некорректная внутренняя ссылка → CodeInvalid;
+//   - ошибка Resolver сохраняется как есть (CodeNotFound для отсутствующего ресурса);
+//   - Resolver вернул (nil, nil) → CodeInvalid;
+//   - linked Resource без ожидаемого класса → CodeInvalid.
+func resolveLinkedResource(term semantic.Term, resolver Resolver,
+	expectedClass semantic.URI, predicate semantic.URI,
+) (*semantic.Resource, error) {
+	ref, ok := term.(semantic.URI)
+	if !ok {
+		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
+			"domain: ProjectPerson: значение %s должно быть semantic.URI, получен %T", predicate, term)
+	}
+	if !semantic.IsInternalRef(ref) {
+		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
+			"domain: ProjectPerson: значение %s %s не является корректной внутренней ссылкой HDM", predicate, ref)
+	}
+
+	refID, err := internalRefID(ref)
+	if err != nil {
+		return nil, err
+	}
+
+	linked, err := resolver.Resolve(refID)
+	if err != nil {
+		// Ошибка Resolver сохраняется как есть (CodeNotFound для отсутствующего ресурса).
+		return nil, err
+	}
+	if linked == nil {
+		// Защита от некорректной реализации Resolver: (nil, nil) недопустим.
+		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
+			"domain: ProjectPerson: Resolver вернул nil Resource без ошибки для ссылки %s", ref)
+	}
+	if !linked.HasClass(expectedClass) {
+		return nil, domainerrors.Newf(domainerrors.CodeInvalid,
+			"domain: ProjectPerson: linked ресурс %s не имеет класс %s", ref, expectedClass)
+	}
+
+	return linked, nil
 }
 
 // projectAppellation строит Appellation из разрешённого E41 Resource.
