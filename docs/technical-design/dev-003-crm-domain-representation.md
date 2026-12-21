@@ -400,12 +400,23 @@ Domain Core состоит из двух логических слоёв:
 
 **Назначение**: представление CRM-графа как набора ресурсов и связей.
 
+**Ограничения модели** (см. §2.2.1):
+
+Модель `Resource + map[URI][]Term` представляет собой **упрощённый RDF Graph** (default graph only), а не RDF Dataset. Это означает:
+
+- Хранится набор triple-ов `(subject, predicate, object)` без разделения на named graphs;
+- Blank nodes не поддерживаются как subjects/objects (все ресурсы имеют UUIDv7);
+- Literal хранятся с datatype IRI и language tag, но без extension RDF 1.2 (triple terms, directional langstrings);
+- Named graphs — это Infrastructure-level concern (хранение/перенос), не Domain Layer.
+
 **Ключевые типы** (предложение, не окончательное):
 
 ```go
 package semantic
 
 // Resource — ресурс CRM-графа.
+// Идентичность: UUIDv7 (внутренний ID HDM).
+// IRI и External ID сохраняются как props (см. §3.5.1).
 type Resource struct {
     id     identity.ID
     classes []URI  // могут быть несколько (multiple instantiation)
@@ -438,7 +449,8 @@ func (r *Resource) RemoveProp(predicate URI, term Term)
 1. **Multiple Instantiation**: ресурс может иметь несколько CRM-классов (например, E21 Person и E74 Group).
 2. **Reification**: поддержка CRM-квалификации (E13 Attribute Assignment, E16 Measurement и т.д.) через дополнительные ресурсы.
 3. **Extensions**: поддержка CRMgeo, CRMsci и т.д. через namespaces (например, `crmgeo:E53Place`).
-4. **Unknown constructs**: triples с неизвестными predicates сохраняются как есть, без интерпретации.
+4. **Unknown constructs**: triples с неизвестными predicates сохраняются как есть, без интерпретации (см. §6).
+5. **Сохранность данных**: HDM сохраняет все RDF-утверждения (triples), даже если не понимает predicate или class. Это базовое требование AGENTS.md §9.
 
 ### 3.3. Прикладной слой
 
@@ -634,16 +646,24 @@ const (
 | Тип идентификатора | Описание | Стабильность | Область действия | Пример |
 |--------------------|----------|--------------|------------------|--------|
 | **UUIDv7 (HDM internal)** | Внутренний идентификатор HDM, присваивается при создании ресурса. | Постоянная (в рамках HDM) | HDM Layer | `0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b5` |
-| **IRI** | Internationalized Resource Identifier — глобально уникальный идентификатор в RDF. | Постоянная (если IRI не "устарел") | Web / Linked Data | `http://www.wikidata.org/entity/Q42` |
+| **Source IRI (RDF resource)** | IRI ресурса из исходного RDF-графа. Сохраняется как **metadata** (не identifier) для interoperability. | Постоянная (если IRI не "устарел") | Web / Linked Data | `http://www.wikidata.org/entity/Q42` |
 | **Blank Node** | Локально скоупированный идентификатор внутри RDF-документа или store. | Локальная (не переносится между документами) | RDF Graph / Dataset | `_:b1`, `_:node42` |
-| **External ID** | Идентификатор во внешней системе (Wikidata QID, GeoNames ID, Getty TGN). | Зависит от внешней системы | Внешняя система | `wd:Q42`, `geonames:2988507` |
+| **External ID** | Идентификатор во внешней системе (Wikidata QID, GeoNames ID, Getty TGN). Не является IRI ресурса в RDF. | Зависит от внешней системы | Внешняя система | `wd:Q42`, `geonames:2988507` |
+| **Correspondence** | Отдельный объект HDM, связывающий HDM-ресурс с внешним ID или другим ресурсом. | Зависит от HDM | HDM Layer | `Correspondence{sourceResource: uuid, targetIdentifier: "wd:Q42"}` |
 
-**Правила соответствия при импорте RDF**:
+**Разграничение понятий**:
+
+- **Source IRI** — это идентификатор ресурса **в RDF-графе**, откуда были импортированы данные. HDM сохраняет его как metadata (`rdf:about` или кастомный predicate), но **не использует** как identifier внутри HDM.
+- **External ID** — это идентификатор **во внешней системе** (Wikidata, GeoNames). HDM сохраняет его как `ExternalIdentifier` prop, но соответствие между HDM-ресурсом и External ID — это **отдельный объект** `Correspondence`.
+- **UUIDv7** — это **единственный** identifier ресурса внутри HDM. Все другие идентификаторы — это metadata или внешние ссылки.
+
+**Правила импорта RDF** (см. §5.3 для детальных сценариев):
 
 1. **Ресурс с IRI**:
    - HDM присваивает UUIDv7 при первом импорте.
-   - IRI сохраняется как prop (например, `crm:P1IsIdentifiedBy` → `rdfs:seeAlso` или кастомный predicate).
-   - При повторном импорте того же IRI: HDM **не создаёт новый ресурс**, а находит существующий по сохранённому IRI.
+   - Source IRI сохраняется как metadata (например, `rdf:about` или кастомный predicate `hdm:sourceIRI`).
+   - При повторном импорте того же IRI: HDM **находит** существующий ресурс по сохранённому Source IRI (индексация на Infrastructure layer).
+   - Source IRI **не является** primary identifier ресурса в HDM.
 
 2. **Ресурс без IRI (blank node)**:
    - HDM присваивает UUIDv7.
@@ -654,15 +674,15 @@ const (
 3. **Ресурс с External ID**:
    - External ID сохраняется как prop (`ExternalIdentifier` в semantic layer).
    - HDM **не использует** External ID для автоматического слияния ресурсов.
-   - Соответствие между HDM-ресурсом и внешним ID — это `Correspondence` (отдельный объект).
+   - Соответствие между HDM-ресурсом и External ID создаётся как `Correspondence` (отдельный объект с provenance).
 
-**Ключевое правило**: UUIDv7 — это **внутренний** идентификатор HDM. IRI и External ID — это **внешние** идентификаторы, которые могут ссылаться на HDM-ресурс, но не определяют его идентичность внутри HDM.
+**Ключевое правило**: UUIDv7 — это **внутренний** identifier HDM. Source IRI и External ID — это **внешние** идентификаторы, сохраняемые как metadata или props. `Correspondence` — это **явное утверждение** о связи между HDM-ресурсом и внешним ID.
 
 **Опасения**:
 
 - **Blank nodes не portability**: если HDM экспортирует данные в RDF и затем импортирует обратно, blank nodes могут быть потеряны или Skolemized. Это требует явного решения о стратегии сохранения.
-- **IRI collisions**: два разных ресурса могут иметь один IRI (если данные были объединены вручную). HDM должен это обнаруживать и сообщать пользователю.
-- **External ID changes**: внешние системы могут менять ID (deprecated, merged). HDM должен сохранять историю External ID (provenance).
+- **Source IRI collisions**: два разных HDM-ресурса могут иметь один Source IRI (если данные были объединены вручную). HDM должен это обнаруживать и сообщать пользователю.
+- **External ID changes**: внешние системы могут менять ID (deprecated, merged). HDM должен сохранять историю External ID (provenance в `Correspondence`).
 
 ### 3.6. Семантические утверждения
 
@@ -684,19 +704,26 @@ const (
 **Пример** (гипотетический, проверен по CIDOC CRM 7.1.3):
 
 ```
-Person (E21 Human-Made Object — E22) --[crm:P152HasParent]--> Father (E21)
+Родственная связь (multiple instantiation):
+Person1 (E21 Person) --[crm:P152HasParent]--> Person2 (E21 Person)
 
 Примечание: E21 Person — subclass of E20 Biological Object и E39 Actor.
 В CRM multiple instantiation позволяет ресурсу быть одновременно E21 и E74 Group,
 но обычно Person — это один ресурс с одним классом.
 
-Утверждение (Attribute Assignment):
-AttributeAssignment (E13) --[crm:P140AssignedAttributeTo]--> Person (E21)
-AttributeAssignment --[crm:P141Assigned]--> "parent: Father" (Literal или E21 URI)
+Утверждение об атрибуте (Attribute Assignment):
+AttributeAssignment (E13) --[crm:P140AssignedAttributeTo]--> Person1 (E21)
+AttributeAssignment --[crm:P141Assigned]--> "parent: Person2" (E21 URI)
 AttributeAssignment --[crm:P14iWasInformedBy]--> Source (E31 Document)
 
-Примечание: P140AssignedAttributeTo (не P140HasAttribute) — это свойство
-от E13 Attribute Assignment к E28 Conceptual Object (attribute).
+Примечание по CIDOC CRM 7.1.3:
+- P140 AssignedAttributeTo: domain E13 Attribute Assignment, range E1 CRM Entity.
+  Свойство связывает Activity присвоения атрибута с Entity, которому присвоен атрибут.
+- P141 Assigned: domain E13 Attribute Assignment, range E1 CRM Entity.
+  Свойство связывает Activity присвоения с присвоенным значением (attribute).
+- P14i WasInformedBy: domain E13 Attribute Assignment (подкласс E7 Activity),
+  range E74 Group (источник информации).
+  Свойство указывает на источник сведений, по которому было выполнено присвоение.
 ```
 
 **Проверка множественной инстанциации (multiple instantiation) в CRM 7.1.3**:
@@ -825,27 +852,29 @@ Domain Core содержит **минимальный набор понятий*
 
 ### 5.3. Правила импорта RDF-ресурсов
 
-**Сценарий 1: Ресурс с оригинальным IRI**
+**Сценарий 1: Ресурс с Source IRI**
 
-1. HDM извлекает IRI из RDF-утверждения.
-2. Проверяет, есть ли уже ресурс с этим IRI в HDM Layer.
-3. Если есть — использует существующий ресурс (не создаёт дубликат).
-4. Если нет — создаёт новый ресурс с UUIDv7 и сохраняет IRI как prop.
+1. HDM извлекает Source IRI из RDF-графа (атрибут `rdf:about` или subject triple).
+2. Проверяет наличие индекса Source IRI в HDM Layer (Infrastructure layer).
+3. Если ресурс с этим Source IRI найден — использует существующий ресурс (UUIDv7).
+4. Если ресурс не найден — создаёт новый ресурс с UUIDv7 и сохраняет Source IRI как metadata (prop `hdm:sourceIRI`).
+5. Source IRI **не используется** как identifier внутри HDM; UUIDv7 — единственный identifier.
 
-**Сценарий 2: Ресурс без IRI (blank node)**
+**Сценарий 2: Ресурс без Source IRI (blank node)**
 
 1. HDM присваивает UUIDv7 при импорте.
-2. Blank node identifier **не сохраняется** как глобальный идентификатор (он локален для RDF-документа).
+2. Blank node identifier **не сохраняется** как identifier (он локален для RDF-документа).
 3. Структура связей (triples с blank node как subject/object) сохраняется.
-4. При экспорте: blank node может быть восстановлен или Skolemized (см. §2.2.1).
+4. При экспорте: blank node может быть восстановлен или Skolemized (см. §2.2.1 и §3.5.1).
 
 **Сценарий 3: Ресурс с External ID (Wikidata, GeoNames, ...)**
 
-1. External ID сохраняется как `ExternalIdentifier` prop.
+1. External ID сохраняется как `ExternalIdentifier` prop в семантическом слое.
 2. HDM **не выполняет** автоматический поиск и слияние с существующими ресурсами.
-3. Если пользователь хочет связать HDM-ресурс с внешним ID — создаётся `Correspondence`.
+3. Если пользователь хочет связать HDM-ресурс с внешним ID — создаётся объект `Correspondence` (см. §3.5.1).
+4. `Correspondence` фиксирует provenance: кто создал связь, когда, на каком основании.
 
-**Ключевое правило**: HDM **не выполняет автоматическое слияние** ресурсов на основании совпадения атрибутов или External ID. Все слияния выполняются как явное действие пользователя с созданием `Correspondence` и сохранением provenance.
+**Ключевое правило**: HDM **не выполняет автоматическое слияние** ресурсов на основании совпадения атрибутов, Source IRI или External ID. Все слияния выполняются как явное действие пользователя с созданием `Correspondence` и сохранением provenance.
 
 ---
 
@@ -853,7 +882,15 @@ Domain Core содержит **минимальный набор понятий*
 
 ### 6.1. Хранение
 
-Семантический слой хранит все triples без фильтрации. Если при импорте encountered URI `crm:XY9.NonExistentClass`, он сохраняется как есть.
+Семантический слой хранит все triples **упрощённого RDF Graph** (default graph only) без фильтрации (см. §2.2.1 и §3.2). Если при импорте encountered URI `crm:XY9.NonExistentClass`, он сохраняется как есть.
+
+**Ограничения модели** (не противоречие требованию сохранности):
+
+- HDM **сохраняет** все RDF-утверждения (triples), даже с неизвестными predicates и classes.
+- HDM **не поддерживает** named graphs на уровне Domain Layer (это Infrastructure-level concern).
+- HDM **не поддерживает** RDF 1.2 extensions (triple terms, directional langstrings) на текущем этапе.
+
+**Вывод**: требование сохранности данных (AGENTS.md §9) выполняется на уровне triple-ов, но не на уровне полной RDF Dataset семантики.
 
 ### 6.2. Интерпретация
 
@@ -868,7 +905,7 @@ Domain Core содержит **минимальный набор понятий*
 
 При импорте (GEDCOM, RDF):
 
-1. Все triples добавляются в семантический граф.
+1. Все triples добавляются в семантический граф (упрощённый RDF Graph).
 2. Если конструкция поддерживается (Full/Partial) — создаётся проекция.
 3. Если не поддерживается (Read-only/Opaque) — сохраняется как есть.
 4. Если неизвестна — сохраняется как есть, без потери.
@@ -877,6 +914,7 @@ Domain Core содержит **минимальный набор понятий*
 
 1. Все triples экспортируются, включая неизвестные.
 2. Экспорт включает отчёт о потерянной семантике (драфт §7.3).
+3. Named graphs и blank nodes из исходного RDF Dataset **не восстанавливаются** автоматически (см. §2.2.1).
 
 ### 6.4. UI
 
