@@ -3,9 +3,10 @@
 Проект: Historical Data Model (HDM)  
 Этап: Stage 0 — Technical Prototype  
 Тип задачи: Architecture / Technical Design  
-Статус: Proposed (замечания ревью 001 учтены; готов к принятию; production-код не реализован)  
+Статус: Accepted (production-код не реализован; реализация — итерации A/B, §10)  
 Дата: 2026-12-22  
-Обновлено: 2026-12-22 (корректирующая итерация по architectural review 001)  
+Принято: 2026-12-22 (архитектурное ревью DEV-006)  
+Обновлено: 2026-12-22 (статус изменён на Accepted)  
 Основание: DEV-003 §9.3 (эксперимент 3), HDM-OPEN-001
 
 ---
