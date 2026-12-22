@@ -502,3 +502,46 @@ func TestProjectEventDoesNotModifySource(t *testing.T) {
 		t.Fatal("ProjectEvent изменил значения P80 linked Resource")
 	}
 }
+
+// TestProjectEventUnknownPropertiesDoNotBlockProjection: неизвестные
+// проектору свойства не блокируют успешную проекцию Event и остаются
+// в исходном Resource (DEV-005 §6.5). Предикаты намеренно тестовые
+// (urn:hdm:test:*), а не CRM — см. комментарий Person-варианта теста.
+func TestProjectEventUnknownPropertiesDoNotBlockProjection(t *testing.T) {
+	unknownProp := semantic.URI("urn:hdm:test:UnknownProperty")
+	unknownLink := semantic.URI("urn:hdm:test:UnknownLink")
+
+	event := newEventResource(t)
+	typeRes := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E55_Type"))
+	addLink(t, event, uriPropHasType, typeRes)
+
+	addStringProp(t, event, unknownProp, "заметка")
+	if err := event.AddProp(unknownLink, semantic.URI("urn:hdm:test:UnknownTarget")); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
+	if len(event.Props(unknownProp)) != 1 || len(event.Props(unknownLink)) != 1 {
+		t.Fatal("фикстура: неизвестные свойства не добавлены в Resource")
+	}
+
+	r := NewInMemoryResolver()
+	if err := r.Add(typeRes); err != nil {
+		t.Fatalf("Add() вернул ошибку: %v", err)
+	}
+
+	got, err := ProjectEvent(event, r)
+	if err != nil {
+		t.Fatalf("ProjectEvent() не должен падать из-за неизвестных свойств: %v", err)
+	}
+	if got.ID() != event.ID() {
+		t.Fatalf("ID проекции %v не совпадает с ID Resource %v", got.ID(), event.ID())
+	}
+	types := got.Types()
+	if len(types) != 1 || types[0] != semantic.NewURIRef(typeRes.ID()) {
+		t.Fatalf("известные данные извлечены неверно при наличии неизвестных свойств: %v", types)
+	}
+
+	// Неизвестные свойства остаются в исходном Resource (DEV-005 §6.5).
+	if len(event.Props(unknownProp)) != 1 || len(event.Props(unknownLink)) != 1 {
+		t.Fatal("ProjectEvent должна оставить неизвестные свойства в исходном Resource")
+	}
+}

@@ -195,6 +195,61 @@ func TestProjectPersonAppellationWithoutP190(t *testing.T) {
 	}
 }
 
+// TestProjectPersonMultipleP190ValuesUsesFirst: при нескольких значениях P190
+// у linked E41 Appellation в проекцию сохраняется первое значение
+// (DEV-005 §3.1, §6.3). Остальные значения отбрасываются как ограничение
+// минимальной проекции (строковое поле value), без ошибки.
+func TestProjectPersonMultipleP190ValuesUsesFirst(t *testing.T) {
+	person := newPersonResource(t)
+	appRes := newAppellationResource(t, false)
+
+	const p190 = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content")
+
+	// Precondition: оба значения P190 действительно добавлены
+	// (AddProp не дублирует одинаковые значения).
+	addStringProp(t, appRes, p190, "Иван")
+	second, err := semantic.NewLiteral("Хозе", semantic.URI(""), "es")
+	if err != nil {
+		t.Fatalf("NewLiteral() вернул ошибку: %v", err)
+	}
+	if err := appRes.AddProp(p190, second); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
+	if len(appRes.Props(p190)) != 2 {
+		t.Fatalf("фикстура: ожидалось 2 значения P190, получено %d", len(appRes.Props(p190)))
+	}
+
+	addP1(t, person, appRes)
+
+	r := NewInMemoryResolver()
+	if err := r.Add(appRes); err != nil {
+		t.Fatalf("Add() вернул ошибку: %v", err)
+	}
+
+	got, err := ProjectPerson(person, r)
+	if err != nil {
+		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
+	}
+	names := got.Names()
+	if len(names) != 1 {
+		t.Fatalf("ожидалось 1 имя, получено %d", len(names))
+	}
+	if names[0].ID() != appRes.ID() {
+		t.Fatalf("ID Appellation %v не совпадает с ID linked Resource %v", names[0].ID(), appRes.ID())
+	}
+	// Второе значение отличается по всем полям Literal (value, datatype,
+	// language), поэтому случайный выбор последнего также был бы ловлен.
+	if names[0].Value() != "Иван" {
+		t.Fatalf("ожидалось первое значение P190 %q, получено %q", "Иван", names[0].Value())
+	}
+	if names[0].Datatype() != semantic.URI("xsd:string") {
+		t.Fatalf("Datatype первого значения P190 должен быть %q, получен %q", "xsd:string", names[0].Datatype())
+	}
+	if names[0].Language() != "" {
+		t.Fatalf("Language первого значения P190 должен быть пустым, получен %q", names[0].Language())
+	}
+}
+
 func TestProjectPersonNilResource(t *testing.T) {
 	r := NewInMemoryResolver()
 
@@ -746,4 +801,49 @@ func TestProjectPersonMultipleValuesInSingleEventField(t *testing.T) {
 			t.Fatalf("ожидался CodeInvalid для нескольких значений P100i, получено: %v", err)
 		}
 	})
+}
+
+// TestProjectPersonUnknownPropertiesDoNotBlockProjection: неизвестные
+// проектору свойства не блокируют успешную проекцию и остаются в исходном
+// Resource (DEV-005 §6.5). Предикаты намеренно тестовые (urn:hdm:test:*),
+// а не CRM: проверка направлена на толерантность проекции к свойствам вне
+// минимальной проекции, а не на валидность CRM-классификации.
+func TestProjectPersonUnknownPropertiesDoNotBlockProjection(t *testing.T) {
+	unknownProp := semantic.URI("urn:hdm:test:UnknownProperty")
+	unknownLink := semantic.URI("urn:hdm:test:UnknownLink")
+
+	person := newPersonResource(t)
+	appRes := newAppellationResource(t, true) // P190 "Иван"
+	addP1(t, person, appRes)
+
+	// Неизвестное свойство с Literal-значением и неизвестное свойство
+	// с URI-значением: проектор их не читает и не разрешает.
+	addStringProp(t, person, unknownProp, "заметка")
+	if err := person.AddProp(unknownLink, semantic.URI("urn:hdm:test:UnknownTarget")); err != nil {
+		t.Fatalf("AddProp() вернул ошибку: %v", err)
+	}
+	if len(person.Props(unknownProp)) != 1 || len(person.Props(unknownLink)) != 1 {
+		t.Fatal("фикстура: неизвестные свойства не добавлены в Resource")
+	}
+
+	r := NewInMemoryResolver()
+	if err := r.Add(appRes); err != nil {
+		t.Fatalf("Add() вернул ошибку: %v", err)
+	}
+
+	got, err := ProjectPerson(person, r)
+	if err != nil {
+		t.Fatalf("ProjectPerson() не должен падать из-за неизвестных свойств: %v", err)
+	}
+	if got.ID() != person.ID() {
+		t.Fatalf("ID проекции %v не совпадает с ID Resource %v", got.ID(), person.ID())
+	}
+	if len(got.Names()) != 1 || got.Names()[0].Value() != "Иван" {
+		t.Fatalf("известные данные извлечены неверно при наличии неизвестных свойств: %+v", got.Names())
+	}
+
+	// Неизвестные свойства остаются в исходном Resource (DEV-005 §6.5).
+	if len(person.Props(unknownProp)) != 1 || len(person.Props(unknownLink)) != 1 {
+		t.Fatal("ProjectPerson должна оставить неизвестные свойства в исходном Resource")
+	}
 }
