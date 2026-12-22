@@ -130,21 +130,11 @@ func graphState(g *linkedGraph) string {
 	}, "\n")
 }
 
-// TestIntegrationPersonAndEventOnLinkedGraph проверяет совместную работу
-// ProjectPerson и ProjectEvent на одном связанном графе (DEV-005, итерация 6):
-// один и тот же ресурс Birth проектируется как событие рождения Person
-// (ссылка по P98i) и как самостоятельное событие E5.
-func TestIntegrationPersonAndEventOnLinkedGraph(t *testing.T) {
-	g := newLinkedGraph(t)
+// requirePersonProjection проверяет проекцию Person на связанном графе
+// (Проверка 1): ID, имя и ссылку на Birth. Возвращает ссылку на Birth.
+func requirePersonProjection(t *testing.T, g *linkedGraph, personProj *Person) *EventRef {
+	t.Helper()
 
-	// Проверка 6 (часть 1): фиксируем состояние исходных ресурсов до проекций.
-	before := graphState(g)
-
-	// Проверка 1: ProjectPerson извлекает Person, имя и ссылку на Birth.
-	personProj, err := ProjectPerson(g.person, g.resolver)
-	if err != nil {
-		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
-	}
 	if personProj.ID() != g.person.ID() {
 		t.Fatalf("ID проекции Person %v не совпадает с ID исходного Resource %v",
 			personProj.ID(), g.person.ID())
@@ -168,21 +158,17 @@ func TestIntegrationPersonAndEventOnLinkedGraph(t *testing.T) {
 		t.Fatalf("ID ссылки на Birth %v не совпадает с ID Resource %v",
 			birthRef.ID(), g.birth.ID())
 	}
+	return birthRef
+}
 
-	// Проверка 2: ProjectEvent извлекает тот же Birth как Event.
-	eventProj, err := ProjectEvent(g.birth, g.resolver)
-	if err != nil {
-		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
-	}
+// requireEventProjection проверяет проекцию Event на связанном графе
+// (Проверки 2, 4, 5): ID, участник, тип и временной диапазон.
+func requireEventProjection(t *testing.T, g *linkedGraph, eventProj *Event) {
+	t.Helper()
+
 	if eventProj.ID() != g.birth.ID() {
 		t.Fatalf("ID проекции Event %v не совпадает с ID Resource Birth %v",
 			eventProj.ID(), g.birth.ID())
-	}
-
-	// Проверка 3: ID события рождения Person совпадает с ID проекции Event.
-	if birthRef.ID() != eventProj.ID() {
-		t.Fatalf("ID ссылки Person.BirthEvent %v не совпадает с ID проекции Event %v",
-			birthRef.ID(), eventProj.ID())
 	}
 
 	// Проверка 4: участник события — исходный Person.
@@ -216,6 +202,39 @@ func TestIntegrationPersonAndEventOnLinkedGraph(t *testing.T) {
 		t.Fatalf("квалификации границ прочитаны неверно: %q/%q",
 			ts.BeginQualification(), ts.EndQualification())
 	}
+}
+
+// TestIntegrationPersonAndEventOnLinkedGraph проверяет совместную работу
+// ProjectPerson и ProjectEvent на одном связанном графе (DEV-005, итерация 6):
+// один и тот же ресурс Birth проектируется как событие рождения Person
+// (ссылка по P98i) и как самостоятельное событие E5.
+func TestIntegrationPersonAndEventOnLinkedGraph(t *testing.T) {
+	g := newLinkedGraph(t)
+
+	// Проверка 6 (часть 1): фиксируем состояние исходных ресурсов до проекций.
+	before := graphState(g)
+
+	// Проверка 1: ProjectPerson извлекает Person, имя и ссылку на Birth.
+	personProj, err := ProjectPerson(g.person, g.resolver)
+	if err != nil {
+		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
+	}
+	birthRef := requirePersonProjection(t, g, personProj)
+
+	// Проверка 2: ProjectEvent извлекает тот же Birth как Event.
+	eventProj, err := ProjectEvent(g.birth, g.resolver)
+	if err != nil {
+		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
+	}
+
+	// Проверка 3: ID события рождения Person совпадает с ID проекции Event.
+	if birthRef.ID() != eventProj.ID() {
+		t.Fatalf("ID ссылки Person.BirthEvent %v не совпадает с ID проекции Event %v",
+			birthRef.ID(), eventProj.ID())
+	}
+
+	// Проверки 4 и 5: участник, тип и временной диапазон события.
+	requireEventProjection(t, g, eventProj)
 
 	// Проверка 6: проекции не изменили исходные ресурсы.
 	if after := graphState(g); after != before {
@@ -223,29 +242,17 @@ func TestIntegrationPersonAndEventOnLinkedGraph(t *testing.T) {
 	}
 }
 
-// TestIntegrationSnapshotSemantics проверяет, что изменение исходных ресурсов
-// после проекции не влияет на уже созданные проекции: Person и Event —
-// иммутабельные снимки состояния Resource на момент проекции (DEV-005 §3.1, §3.2).
-func TestIntegrationSnapshotSemantics(t *testing.T) {
-	g := newLinkedGraph(t)
+// mutateGraphAfterProjection изменяет исходные ресурсы графа после проекций:
+// Person получает дополнительный класс и вторую appellation (P1);
+// Birth — второго участника (P11) и второй тип (P2);
+// Time-Span — второе значение P79.
+//
+// Дополнительный класс Person — намеренно тестовый URI, а не класс CRM:
+// проверка направлена на неизменность проекций при мутации исходного
+// Resource, а не на валидность CRM-классификации.
+func mutateGraphAfterProjection(t *testing.T, g *linkedGraph) {
+	t.Helper()
 
-	personProj, err := ProjectPerson(g.person, g.resolver)
-	if err != nil {
-		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
-	}
-	eventProj, err := ProjectEvent(g.birth, g.resolver)
-	if err != nil {
-		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
-	}
-
-	// Изменяем исходные ресурсы после проекций:
-	// Person получает дополнительный класс и вторую appellation (P1);
-	// Birth — второго участника (P11) и второй тип (P2);
-	// Time-Span — второе значение P79.
-	//
-	// Дополнительный класс Person — намеренно тестовый URI, а не класс CRM:
-	// проверка направлена на неизменность проекций при мутации исходного
-	// Resource, а не на валидность CRM-классификации.
 	if err := g.person.AddClass(semantic.URI("urn:hdm:test:AdditionalClass")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
@@ -268,8 +275,13 @@ func TestIntegrationSnapshotSemantics(t *testing.T) {
 
 	// Регистрация новых ресурсов в Resolver не требуется: проекции уже
 	// построены, повторная проекция в этом тесте не выполняется.
+}
 
-	// Снимок Person не должен измениться.
+// requirePersonSnapshot проверяет, что снимок Person не изменился
+// после мутации исходных ресурсов.
+func requirePersonSnapshot(t *testing.T, g *linkedGraph, personProj *Person) {
+	t.Helper()
+
 	names := personProj.Names()
 	if len(names) != 1 {
 		t.Fatalf("ожидалось 1 имя после изменения исходных ресурсов, получено %d", len(names))
@@ -282,8 +294,13 @@ func TestIntegrationSnapshotSemantics(t *testing.T) {
 	if birthRef == nil || birthRef.ID() != g.birth.ID() {
 		t.Fatal("ссылка на событие рождения изменилась после изменения исходных ресурсов")
 	}
+}
 
-	// Снимок Event не должен измениться.
+// requireEventSnapshot проверяет, что снимок Event не изменился
+// после мутации исходных ресурсов.
+func requireEventSnapshot(t *testing.T, g *linkedGraph, eventProj *Event) {
+	t.Helper()
+
 	types := eventProj.Types()
 	if len(types) != 1 {
 		t.Fatalf("ожидался 1 тип после изменения исходных ресурсов, получено %d", len(types))
@@ -306,4 +323,27 @@ func TestIntegrationSnapshotSemantics(t *testing.T) {
 	if participants[0].ID() != g.person.ID() {
 		t.Fatalf("участник изменился после изменения исходных ресурсов: %v", participants[0].ID())
 	}
+}
+
+// TestIntegrationSnapshotSemantics проверяет, что изменение исходных ресурсов
+// после проекции не влияет на уже созданные проекции: Person и Event —
+// иммутабельные снимки состояния Resource на момент проекции (DEV-005 §3.1, §3.2).
+func TestIntegrationSnapshotSemantics(t *testing.T) {
+	g := newLinkedGraph(t)
+
+	personProj, err := ProjectPerson(g.person, g.resolver)
+	if err != nil {
+		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
+	}
+	eventProj, err := ProjectEvent(g.birth, g.resolver)
+	if err != nil {
+		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
+	}
+
+	// Изменяем исходные ресурсы после проекций.
+	mutateGraphAfterProjection(t, g)
+
+	// Снимки Person и Event не должны измениться.
+	requirePersonSnapshot(t, g, personProj)
+	requireEventSnapshot(t, g, eventProj)
 }

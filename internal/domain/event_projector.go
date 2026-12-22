@@ -111,7 +111,9 @@ func extractTypes(r *semantic.Resource, resolver Resolver) ([]semantic.URI, erro
 func extractTimeSpan(r *semantic.Resource, resolver Resolver) (*TimeSpan, error) {
 	terms := r.Props(uriPropHasTimeSpan)
 	if len(terms) == 0 {
-		return nil, nil
+		// Отсутствие P4 не является ошибкой: поле проекции Time-Span
+		// одиночное и остаётся nil (DEV-005 §4.3).
+		return nil, nil //nolint:nilnil // отсутствие свойства — штатная семантика поля проекции
 	}
 	if len(terms) > 1 {
 		return nil, domainerrors.Newf(domainerrors.CodeInvalid,

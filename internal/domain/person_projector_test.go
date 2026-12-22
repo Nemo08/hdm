@@ -273,9 +273,7 @@ func TestProjectPersonZeroValueResource(t *testing.T) {
 	var person semantic.Resource // zero-value: ID нулевой
 
 	_, err := ProjectPerson(&person, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для zero-value Resource, получено: %v", err)
-	}
+	requireCodeInvalid(t, err, "для zero-value Resource")
 }
 
 func TestProjectPersonWrongClass(t *testing.T) {
@@ -444,7 +442,7 @@ func TestProjectPersonEmptyNamesNotNil(t *testing.T) {
 type nilResourceResolver struct{}
 
 func (nilResourceResolver) Resolve(_ identity.ID) (*semantic.Resource, error) {
-	return nil, nil
+	return nil, nil //nolint:nilnil // намеренный сбойный дубль Resolver (Review Fix 002)
 }
 
 func TestProjectPersonNilResolvedResource(t *testing.T) {
@@ -484,67 +482,41 @@ func addLink(t *testing.T, person *semantic.Resource, predicate semantic.URI, ta
 	}
 }
 
-func TestProjectPersonBirthEvent(t *testing.T) {
-	person := newPersonResource(t)
-	birth := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
-	addLink(t, person, uriPropWasBorn, birth)
-
-	r := NewInMemoryResolver()
-	if err := r.Add(birth); err != nil {
-		t.Fatalf("Add() вернул ошибку: %v", err)
-	}
-
-	got, err := ProjectPerson(person, r)
-	if err != nil {
-		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
-	}
-	if got.BirthEvent() == nil {
-		t.Fatal("ожидалась ссылка на событие рождения, получен nil")
-	}
-	if got.BirthEvent().ID() != birth.ID() {
-		t.Fatalf("ID birthEvent %v не совпадает с ID linked Resource %v",
-			got.BirthEvent().ID(), birth.ID())
-	}
-	if got.DeathEvent() != nil {
-		t.Fatal("deathEvent должен быть nil при отсутствии P100i")
+// requireCodeInvalid проверяет, что err содержит код CodeInvalid.
+// context поясняет, для какого случая проверяется ошибка
+// (например, "для zero-value Resource").
+func requireCodeInvalid(t *testing.T, err error, context string) {
+	t.Helper()
+	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
+		t.Fatalf("ожидался CodeInvalid %s, получено: %v", context, err)
 	}
 }
 
-func TestProjectPersonDeathEvent(t *testing.T) {
-	person := newPersonResource(t)
-	death := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death"))
-	addLink(t, person, uriPropDiedIn, death)
-
-	r := NewInMemoryResolver()
-	if err := r.Add(death); err != nil {
-		t.Fatalf("Add() вернул ошибку: %v", err)
-	}
-
-	got, err := ProjectPerson(person, r)
-	if err != nil {
-		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
-	}
-	if got.DeathEvent() == nil {
-		t.Fatal("ожидалась ссылка на событие смерти, получен nil")
-	}
-	if got.DeathEvent().ID() != death.ID() {
-		t.Fatalf("ID deathEvent %v не совпадает с ID linked Resource %v",
-			got.DeathEvent().ID(), death.ID())
-	}
-	if got.BirthEvent() != nil {
-		t.Fatal("birthEvent должен быть nil при отсутствии P98i")
-	}
+// hasID — общий интерфейс для ссылок проекций (PersonRef, ActorRef),
+// используемый generic-хелперами проверки порядка связи.
+type hasID interface {
+	ID() identity.ID
 }
 
-func TestProjectPersonMultipleParentsPreserveOrder(t *testing.T) {
-	person := newPersonResource(t)
+// requireLinkOrderPreserved проверяет сохранение порядка значений свойства-связи:
+// в source добавляются две ссылки на ресурсы класса targetClass в порядке
+// second, first; projector проектирует source; refs извлекает из проекции
+// список ссылок. Ожидаемый порядок ID совпадает с порядком вставки.
+func requireLinkOrderPreserved[T any, R hasID](
+	t *testing.T,
+	source *semantic.Resource,
+	projector func(*semantic.Resource, Resolver) (T, error),
+	predicate semantic.URI,
+	targetClass semantic.URI,
+	refs func(T) []R,
+) {
+	t.Helper()
 
-	first := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
-	second := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
+	first := newClassResource(t, targetClass)
+	second := newClassResource(t, targetClass)
 
-	// Порядок значений P152 должен сохраняться.
-	addLink(t, person, uriPropHasParent, second)
-	addLink(t, person, uriPropHasParent, first)
+	addLink(t, source, predicate, second)
+	addLink(t, source, predicate, first)
 
 	r := NewInMemoryResolver()
 	if err := r.Add(first); err != nil {
@@ -554,17 +526,100 @@ func TestProjectPersonMultipleParentsPreserveOrder(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectPerson(person, r)
+	got, err := projector(source, r)
 	if err != nil {
-		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
+		t.Fatalf("projector вернул ошибку: %v", err)
 	}
-	parents := got.Parents()
-	if len(parents) != 2 {
-		t.Fatalf("ожидалось 2 родителя, получено %d", len(parents))
+	list := refs(got)
+	if len(list) != 2 {
+		t.Fatalf("ожидалось 2 элемента, получено %d", len(list))
 	}
-	if parents[0].ID() != second.ID() || parents[1].ID() != first.ID() {
-		t.Fatal("порядок родителей не сохранён")
+	if list[0].ID() != second.ID() || list[1].ID() != first.ID() {
+		t.Fatal("порядок linked ресурсов не сохранён")
 	}
+}
+
+// requireMissingLinkedResource проверяет сценарий: в source добавляется
+// ссылка на ресурс класса targetClass с валидным UUID, но ресурс не
+// зарегистрирован в Resolver; projector должен вернуть ошибку CodeNotFound.
+func requireMissingLinkedResource[T any](
+	t *testing.T,
+	source *semantic.Resource,
+	projector func(*semantic.Resource, Resolver) (T, error),
+	predicate semantic.URI,
+	targetClass semantic.URI,
+) {
+	t.Helper()
+
+	target := newClassResource(t, targetClass)
+	addLink(t, source, predicate, target)
+
+	r := NewInMemoryResolver()
+	_, err := projector(source, r)
+	if !domainerrors.IsCode(err, domainerrors.CodeNotFound) {
+		t.Fatalf("ожидался CodeNotFound для отсутствующего linked ресурса %s, получено: %v", predicate, err)
+	}
+}
+
+// TestProjectPersonBirthAndDeathEvents проверяет, что P98i/P100i дают ссылки
+// на соответствующие события с ID linked ресурса, а поле другого события
+// остаётся nil при отсутствии свойства.
+func TestProjectPersonBirthAndDeathEvents(t *testing.T) {
+	tests := []struct {
+		name       string
+		predicate  semantic.URI
+		eventClass semantic.URI
+		eventOf    func(*Person) *EventRef
+		otherOf    func(*Person) *EventRef
+	}{
+		{
+			name:       "P98i",
+			predicate:  uriPropWasBorn,
+			eventClass: uriClassBirth,
+			eventOf:    (*Person).BirthEvent,
+			otherOf:    (*Person).DeathEvent,
+		},
+		{
+			name:       "P100i",
+			predicate:  uriPropDiedIn,
+			eventClass: uriClassDeath,
+			eventOf:    (*Person).DeathEvent,
+			otherOf:    (*Person).BirthEvent,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			person := newPersonResource(t)
+			event := newClassResource(t, tt.eventClass)
+			addLink(t, person, tt.predicate, event)
+
+			r := NewInMemoryResolver()
+			if err := r.Add(event); err != nil {
+				t.Fatalf("Add() вернул ошибку: %v", err)
+			}
+
+			got, err := ProjectPerson(person, r)
+			if err != nil {
+				t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
+			}
+			if tt.eventOf(got) == nil {
+				t.Fatal("ожидалась ссылка на событие, получен nil")
+			}
+			if tt.eventOf(got).ID() != event.ID() {
+				t.Fatalf("ID события %v не совпадает с ID linked Resource %v",
+					tt.eventOf(got).ID(), event.ID())
+			}
+			if tt.otherOf(got) != nil {
+				t.Fatal("поле другого события должно быть nil при отсутствии свойства")
+			}
+		})
+	}
+}
+
+func TestProjectPersonMultipleParentsPreserveOrder(t *testing.T) {
+	// Порядок значений P152 должен сохраняться.
+	requireLinkOrderPreserved(t, newPersonResource(t), ProjectPerson, uriPropHasParent,
+		uriClassPerson, (*Person).Parents)
 }
 
 // TestProjectPersonMissingRelationships: отсутствующие P98i/P100i дают nil,
@@ -590,39 +645,34 @@ func TestProjectPersonMissingRelationships(t *testing.T) {
 	}
 }
 
-func TestProjectPersonLiteralInP98i(t *testing.T) {
-	person := newPersonResource(t)
-
-	lit, err := semantic.NewLiteral("1812", semantic.URI("xsd:string"), "")
-	if err != nil {
-		t.Fatalf("NewLiteral() вернул ошибку: %v", err)
+// TestProjectPersonLiteralInsteadOfLink проверяет, что Literal вместо ссылки
+// в P98i/P152 — ошибка CodeInvalid: проекция не отбрасывает некорректное
+// значение молча.
+func TestProjectPersonLiteralInsteadOfLink(t *testing.T) {
+	tests := []struct {
+		name      string
+		predicate semantic.URI
+		literal   string
+	}{
+		{name: "P98i", predicate: uriPropWasBorn, literal: "1812"},
+		{name: "P152", predicate: uriPropHasParent, literal: "Иван"},
 	}
-	if err := person.AddProp(uriPropWasBorn, lit); err != nil {
-		t.Fatalf("AddProp() вернул ошибку: %v", err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			person := newPersonResource(t)
 
-	r := NewInMemoryResolver()
-	_, err = ProjectPerson(person, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для Literal вместо ссылки в P98i, получено: %v", err)
-	}
-}
+			lit, err := semantic.NewLiteral(tt.literal, semantic.URI("xsd:string"), "")
+			if err != nil {
+				t.Fatalf("NewLiteral() вернул ошибку: %v", err)
+			}
+			if err := person.AddProp(tt.predicate, lit); err != nil {
+				t.Fatalf("AddProp() вернул ошибку: %v", err)
+			}
 
-func TestProjectPersonLiteralInP152(t *testing.T) {
-	person := newPersonResource(t)
-
-	lit, err := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
-	if err != nil {
-		t.Fatalf("NewLiteral() вернул ошибку: %v", err)
-	}
-	if err := person.AddProp(uriPropHasParent, lit); err != nil {
-		t.Fatalf("AddProp() вернул ошибку: %v", err)
-	}
-
-	r := NewInMemoryResolver()
-	_, err = ProjectPerson(person, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для Literal вместо ссылки в P152, получено: %v", err)
+			r := NewInMemoryResolver()
+			_, err = ProjectPerson(person, r)
+			requireCodeInvalid(t, err, "для Literal вместо ссылки в "+tt.name)
+		})
 	}
 }
 
@@ -642,31 +692,21 @@ func TestProjectPersonInvalidInternalURIInP152(t *testing.T) {
 	}
 }
 
-func TestProjectPersonMissingLinkedEvent(t *testing.T) {
-	person := newPersonResource(t)
-
-	// Ссылка на валидный UUID события, но ресурс не зарегистрирован в Resolver.
-	birth := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
-	addLink(t, person, uriPropWasBorn, birth)
-
-	r := NewInMemoryResolver()
-	_, err := ProjectPerson(person, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeNotFound) {
-		t.Fatalf("ожидался CodeNotFound для отсутствующего linked события, получено: %v", err)
+// TestProjectPersonMissingLinkedResourceForRelation проверяет, что ссылка на
+// ресурс, не зарегистрированный в Resolver, в P98i/P152 — ошибка CodeNotFound.
+func TestProjectPersonMissingLinkedResourceForRelation(t *testing.T) {
+	tests := []struct {
+		name        string
+		predicate   semantic.URI
+		targetClass semantic.URI
+	}{
+		{name: "P98i", predicate: uriPropWasBorn, targetClass: uriClassBirth},
+		{name: "P152", predicate: uriPropHasParent, targetClass: uriClassPerson},
 	}
-}
-
-func TestProjectPersonMissingLinkedParent(t *testing.T) {
-	person := newPersonResource(t)
-
-	// Ссылка на валидный UUID родителя, но ресурс не зарегистрирован в Resolver.
-	parent := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
-	addLink(t, person, uriPropHasParent, parent)
-
-	r := NewInMemoryResolver()
-	_, err := ProjectPerson(person, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeNotFound) {
-		t.Fatalf("ожидался CodeNotFound для отсутствующего linked родителя, получено: %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireMissingLinkedResource(t, newPersonResource(t), ProjectPerson, tt.predicate, tt.targetClass)
+		})
 	}
 }
 
@@ -684,39 +724,34 @@ func TestProjectPersonNilResolvedResourceForRelation(t *testing.T) {
 	}
 }
 
-func TestProjectPersonWrongClassInP98i(t *testing.T) {
-	person := newPersonResource(t)
-
-	// Linked ресурс класса E5 Event вместо ожидаемого E67 Birth.
-	event := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event"))
-	addLink(t, person, uriPropWasBorn, event)
-
-	r := NewInMemoryResolver()
-	if err := r.Add(event); err != nil {
-		t.Fatalf("Add() вернул ошибку: %v", err)
+// TestProjectPersonWrongClassInRelation проверяет, что linked ресурс без
+// ожидаемого класса в P98i/P152 — ошибка CodeInvalid.
+func TestProjectPersonWrongClassInRelation(t *testing.T) {
+	tests := []struct {
+		name       string
+		predicate  semantic.URI
+		wrongClass semantic.URI
+	}{
+		// E5 Event вместо ожидаемого E67 Birth.
+		{name: "P98i", predicate: uriPropWasBorn, wrongClass: uriClassEvent},
+		// E74 Group вместо ожидаемого E21 Person.
+		{name: "P152", predicate: uriPropHasParent, wrongClass: semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E74_Group")},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			person := newPersonResource(t)
 
-	_, err := ProjectPerson(person, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для linked ресурса без класса E67, получено: %v", err)
-	}
-}
+			wrong := newClassResource(t, tt.wrongClass)
+			addLink(t, person, tt.predicate, wrong)
 
-func TestProjectPersonWrongClassInP152(t *testing.T) {
-	person := newPersonResource(t)
+			r := NewInMemoryResolver()
+			if err := r.Add(wrong); err != nil {
+				t.Fatalf("Add() вернул ошибку: %v", err)
+			}
 
-	// Linked ресурс класса E74 Group вместо ожидаемого E21 Person.
-	wrong := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E74_Group"))
-	addLink(t, person, uriPropHasParent, wrong)
-
-	r := NewInMemoryResolver()
-	if err := r.Add(wrong); err != nil {
-		t.Fatalf("Add() вернул ошибку: %v", err)
-	}
-
-	_, err := ProjectPerson(person, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для linked ресурса без класса E21 в P152, получено: %v", err)
+			_, err := ProjectPerson(person, r)
+			requireCodeInvalid(t, err, "для linked ресурса без ожидаемого класса в "+tt.name)
+		})
 	}
 }
 

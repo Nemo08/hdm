@@ -119,34 +119,9 @@ func TestProjectEventMultipleTypesPreserveOrder(t *testing.T) {
 }
 
 func TestProjectEventMultipleParticipantsPreserveOrder(t *testing.T) {
-	event := newEventResource(t)
-
-	first := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor"))
-	second := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor"))
-
 	// Порядок значений P11 должен сохраняться.
-	addLink(t, event, uriPropHadParticipant, second)
-	addLink(t, event, uriPropHadParticipant, first)
-
-	r := NewInMemoryResolver()
-	if err := r.Add(first); err != nil {
-		t.Fatalf("Add() вернул ошибку: %v", err)
-	}
-	if err := r.Add(second); err != nil {
-		t.Fatalf("Add() вернул ошибку: %v", err)
-	}
-
-	got, err := ProjectEvent(event, r)
-	if err != nil {
-		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
-	}
-	participants := got.Participants()
-	if len(participants) != 2 {
-		t.Fatalf("ожидалось 2 участника, получено %d", len(participants))
-	}
-	if participants[0].ID() != second.ID() || participants[1].ID() != first.ID() {
-		t.Fatal("порядок участников не сохранён")
-	}
+	requireLinkOrderPreserved(t, newEventResource(t), ProjectEvent, uriPropHadParticipant,
+		uriClassActor, (*Event).Participants)
 }
 
 // TestProjectEventMissingProperties: отсутствующие P2/P11 дают
@@ -330,17 +305,7 @@ func TestProjectEventMissingLinkedResource(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(string(tt.prop), func(t *testing.T) {
-			event := newEventResource(t)
-			// Ссылка на валидный UUID ресурса ожидаемого класса,
-			// но ресурс не зарегистрирован в Resolver.
-			target := newClassResource(t, tt.class)
-			addLink(t, event, tt.prop, target)
-
-			r := NewInMemoryResolver()
-			_, err := ProjectEvent(event, r)
-			if !domainerrors.IsCode(err, domainerrors.CodeNotFound) {
-				t.Fatalf("ожидался CodeNotFound для отсутствующего linked ресурса %s, получено: %v", tt.prop, err)
-			}
+			requireMissingLinkedResource(t, newEventResource(t), ProjectEvent, tt.prop, tt.class)
 		})
 	}
 }
@@ -441,9 +406,7 @@ func TestProjectEventZeroValueResource(t *testing.T) {
 	var event semantic.Resource // zero-value: ID нулевой
 
 	_, err := ProjectEvent(&event, r)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для zero-value Resource, получено: %v", err)
-	}
+	requireCodeInvalid(t, err, "для zero-value Resource")
 }
 
 func TestProjectEventWrongClass(t *testing.T) {

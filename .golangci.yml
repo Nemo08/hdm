@@ -1,42 +1,66 @@
-# Конфигурация golangci-lint для HDM.
-# Формат v2 (golangci-lint >= 2.x). Запуск: golangci-lint run ./...
+# Конфигурация линтеров HDM (AGENTS.md §8).
+#
+# Состав: стандартные дефолты golangci-lint v2 (errcheck, govet, ineffassign,
+# staticcheck, unused) плюс линтеры, проверяющие реальные классы ошибок:
+#   - обработка ошибок и контекст: errorlint, contextcheck, nilnil,
+#     forcetypeassert;
+#   - семантика и полнота: exhaustive (полнота switch по enum),
+#     gocritic, revive, misspell, dupword;
+#   - сложность и размер: gocyclo, funlen, dupl;
+#   - тесты: thelper (t.Helper в хелперах);
+#   - чистота: unconvert, unparam, prealloc, nakedret, nolintlint, gosec,
+#     whitespace.
+#
+# Форматтеры: gofmt, gofumpt (строже gofmt; проходит по всему репозиторию).
+# Тяжёлая инфраструктура и косметические наборы (lll, godot, varnamelen,
+# goconst, wrapcheck, err113, testpackage) сознательно не включены:
+# они требуют переписывания существующего кода ради стиля, а не ради
+# выявления ошибок.
 
 version: "2"
-
-run:
-  timeout: 5m
-  tests: true
-
-linters:
-  # Базовый набор v2 (errcheck, govet, ineffassign, staticcheck, unused) включён по умолчанию.
-  enable:
-    - dupl        # дедупликация кода
-    - misspell    # опечатки в комментариях и строках
-    - gocritic    # идиоматичный Go, подсказки по стилю
-    - errorlint   # корректная работа с ошибками (errors.Is/As, %w)
-
-  settings:
-    dupl:
-      # Минимальный размер дублирующегося блока в токенах.
-      # 45 — строгий порог: ловит даже небольшие копии кода.
-      threshold: 45
-
-    gocritic:
-      enabled-tags:
-        - diagnostic
-        - style
-      disabled-checks:
-        - paramTypeCombine   # слишком навязчив для растущей кодовой базы
-
-  exclusions:
-    rules:
-      # В тестах дублирование чаще всего осознанное (таблицы, повторяемые сценарии).
-      - path: _test\.go
-        linters:
-          - dupl
-          - gocritic
 
 formatters:
   enable:
     - gofmt
     - gofumpt
+
+linters:
+  enable:
+    - contextcheck
+    - dupl
+    - dupword
+    - errorlint
+    - exhaustive
+    - forcetypeassert
+    - funlen
+    - gocritic
+    - gocyclo
+    - gosec
+    - misspell
+    - nakedret
+    - nilnil
+    - nolintlint
+    - prealloc
+    - revive
+    - thelper
+    - unconvert
+    - unparam
+    - whitespace
+
+  settings:
+    dupl:
+      # Минимальная длина блока-дубликата в токенах (по умолчанию 150).
+      threshold: 45
+
+    gocyclo:
+      min-complexity: 15
+
+    funlen:
+      lines: 60
+      statements: 40
+
+    exhaustive:
+      # Наличие default-ветки не делает switch исчерпывающим: все
+      # константы enum должны быть перечислены явно. Значение по
+      # умолчанию false; зафиксировано явно как намерение команды.
+      default-signifies-exhaustive: false

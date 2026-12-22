@@ -126,7 +126,9 @@ func extractEventRef(r *semantic.Resource, predicate semantic.URI, expectedClass
 ) (*EventRef, error) {
 	terms := r.Props(predicate)
 	if len(terms) == 0 {
-		return nil, nil
+		// Отсутствие свойства не является ошибкой: поле проекции
+		// EventRef одиночное и остаётся nil (DEV-005 §4.3).
+		return nil, nil //nolint:nilnil // отсутствие свойства — штатная семантика поля проекции
 	}
 	if len(terms) > 1 {
 		return nil, domainerrors.Newf(domainerrors.CodeInvalid,

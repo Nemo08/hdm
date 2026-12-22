@@ -42,18 +42,25 @@ func TestNewGeneratesDistinctIdentifiers(t *testing.T) {
 	}
 }
 
+// requireRoundTrip проверяет, что Parse принимает строковое представление
+// идентификатора и возвращает тот же идентификатор.
+func requireRoundTrip(t *testing.T, id identity.ID) {
+	t.Helper()
+	parsed, err := identity.Parse(id.String())
+	if err != nil {
+		t.Fatalf("Parse() не разобрал идентификатор: %v", err)
+	}
+	if parsed != id {
+		t.Fatalf("разобранный идентификатор не совпал с исходным: %s != %s", parsed, id)
+	}
+}
+
 func TestParseRoundTrip(t *testing.T) {
 	original, err := identity.New()
 	if err != nil {
 		t.Fatalf("New() вернул неожиданную ошибку: %v", err)
 	}
-	parsed, err := identity.Parse(original.String())
-	if err != nil {
-		t.Fatalf("Parse() не разобрал собственный идентификатор: %v", err)
-	}
-	if parsed != original {
-		t.Fatalf("идентификатор не сохранился при сериализации и разборе: %s != %s", parsed, original)
-	}
+	requireRoundTrip(t, original)
 }
 
 func TestParseRejectsInvalidStrings(t *testing.T) {
@@ -122,13 +129,7 @@ func TestParseAcceptsRFCVariant(t *testing.T) {
 	}
 	// New() гарантированно создаёт UUIDv7 с RFC Variant;
 	// Parse должен его принять.
-	parsed, err := identity.Parse(id.String())
-	if err != nil {
-		t.Fatalf("Parse() отклонил идентификатор с корректным RFC Variant: %v", err)
-	}
-	if parsed != id {
-		t.Fatalf("разобранный идентификатор не совпал с исходным: %s != %s", parsed, id)
-	}
+	requireRoundTrip(t, id)
 }
 
 func TestParseRejectsWrongVariant(t *testing.T) {
