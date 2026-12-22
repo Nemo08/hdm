@@ -51,6 +51,8 @@
 - Subclass: E4 Period.
 - Минимальные свойства для временной аннотации.
 
+**О префиксе `crm:`** (ADR-0001): в документации `crm:` — сокращение, привязанное к официальному базовому URI `http://www.cidoc-crm.org/cidoc-crm/`; фрагмент после него — официальный идентификатор CIDOC CRM 7.1.3 (например, `crm:E21_Person`, `crm:P1_is_identified_by`). Каноническое значение, хранимое в коде (`semantic.URI`), — полный URI (например, `http://www.cidoc-crm.org/cidoc-crm/E21_Person`); сокращённая форма используется в примерах и описаниях для читаемости.
+
 ---
 
 ## 3. Минимальные поля проекций
@@ -169,14 +171,14 @@ type ActorRef struct {
 // Проекции не рекурсивно вкладываются — только ссылки на ID связанных ресурсов.
 //
 // Ошибки:
-// - Resource не имеет класса crm:E21Person → ошибка "неверный класс".
+// - Resource не имеет класса crm:E21_Person → ошибка "неверный класс".
 // - Linked Resource не найден → ошибка CodeNotFound.
 // - Linked Resource имеет неверный класс → ошибка CodeInvalid.
 func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error)
 ```
 
 **Валидация**:
-- Проверяет наличие класса `crm:E21Person` через `r.HasClass()`.
+- Проверяет наличие класса `crm:E21_Person` через `r.HasClass()`.
 - Если класса нет — возвращает ошибку с кодом `CodeInvalid`.
 
 ### 4.2. ProjectEvent
@@ -194,14 +196,14 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error)
 // Проекции не рекурсивно вкладываются — только ссылки на ID связанных ресурсов.
 //
 // Ошибки:
-// - Resource не имеет класса crm:E5Event → ошибка "неверный класс".
+// - Resource не имеет класса crm:E5_Event → ошибка "неверный класс".
 // - Linked Resource не найден → ошибка CodeNotFound.
 // - Linked Resource имеет неверный класс → ошибка CodeInvalid.
 func ProjectEvent(r *semantic.Resource, resolver Resolver) (*Event, error)
 ```
 
 **Валидация**:
-- Проверяет наличие класса `crm:E5Event` через `r.HasClass()`.
+- Проверяет наличие класса `crm:E5_Event` через `r.HasClass()`.
 - Если класса нет — возвращает ошибку с кодом `CodeInvalid`.
 
 ### 4.3. Вспомогательные функции
@@ -298,20 +300,20 @@ func extractActorRefs(r *semantic.Resource, predicate semantic.URI, resolver Res
 
 ### 6.4. Несколько CRM-классов у ресурса
 
-**Сценарий**: Resource имеет классы `crm:E21Person` и `crm:E74Group`.
+**Сценарий**: Resource имеет классы `crm:E21_Person` и `crm:E74_Group`.
 
 **Поведение**: ProjectPerson успешна, если есть хотя бы один из требуемых классов. Multiple instantiation поддерживается.
 
 **Проверка**:
 ```go
-if !r.HasClass(semantic.URI("crm:E21Person")) {
+if !r.HasClass(semantic.URI("crm:E21_Person")) {
     return nil, domainerrors.New(domainerrors.CodeInvalid, "Resource не является Person")
 }
 ```
 
 **Примечание**: в минимальной проекции проверяется только основной класс. Расширенная валидация (проверка подклассов) — в последующих итерациях.
 
-**Примечание о P11 и Actor**: свойство P11 "had participant" связывает Event с E39 Actor, а не с E21 Person. Это более широкий класс, включающий как Person, так и Group (E74). В минимальной проекции participants извлекаются как []ActorRef (ссылки на E39), а не как []PersonRef. Для первого прототипа проверяется только наличие класса `crm:E39Actor` через `HasClass()`. Проверка подклассов (E21 Person, E74 Group) не выполняется — см. §6.4.1.
+**Примечание о P11 и Actor**: свойство P11 "had participant" связывает Event с E39 Actor, а не с E21 Person. Это более широкий класс, включающий как Person, так и Group (E74). В минимальной проекции participants извлекаются как []ActorRef (ссылки на E39), а не как []PersonRef. Для первого прототипа проверяется только наличие класса `crm:E39_Actor` через `HasClass()`. Проверка подклассов (E21 Person, E74 Group) не выполняется — см. §6.4.1.
 
 ### 6.4.1. Валидация связанных ресурсов
 
@@ -319,18 +321,18 @@ if !r.HasClass(semantic.URI("crm:E21Person")) {
 
 | Тип ссылки | Ожидаемый класс | Проверка |
 |------------|------------------|----------|
-| `Appellation` (P1) | E41 Appellation | Проверяется `HasClass("crm:E41Appellation")` |
-| `birthEvent` (P98i) | E67 Birth | Проверяется `HasClass("crm:E67Birth")` |
-| `deathEvent` (P100i) | E69 Death | Проверяется `HasClass("crm:E69Death")` |
-| `parents` (P152) | E21 Person | Проверяется `HasClass("crm:E21Person")` |
-| `participants` (P11) | E39 Actor | Проверяется `HasClass("crm:E39Actor")` |
-| `types` (P2) | E55 Type | Проверяется `HasClass("crm:E55Type")` |
-| `timeSpan` (P4) | E52 Time-Span | Проверяется `HasClass("crm:E52TimeSpan")` |
+| `Appellation` (P1) | E41 Appellation | Проверяется `HasClass("crm:E41_Appellation")` |
+| `birthEvent` (P98i) | E67 Birth | Проверяется `HasClass("crm:E67_Birth")` |
+| `deathEvent` (P100i) | E69 Death | Проверяется `HasClass("crm:E69_Death")` |
+| `parents` (P152) | E21 Person | Проверяется `HasClass("crm:E21_Person")` |
+| `participants` (P11) | E39 Actor | Проверяется `HasClass("crm:E39_Actor")` |
+| `types` (P2) | E55 Type | Проверяется `HasClass("crm:E55_Type")` |
+| `timeSpan` (P4) | E52 Time-Span | Проверяется `HasClass("crm:E52_Time-Span")` |
 
 **Иерархия CRM и multiple instantiation**:
 - В CIDOC CRM объект может одновременно принадлежать нескольким классам (multiple instantiation).
 - E21 Person и E74 Group являются подклассами E39 Actor.
-- Для первого прототипа при проверке `ActorRef` проверяется только наличие класса `crm:E39Actor` через `HasClass()`. Проверка подклассов не выполняется — это упрощение, которое может быть расширено в последующих итерациях.
+- Для первого прототипа при проверке `ActorRef` проверяется только наличие класса `crm:E39_Actor` через `HasClass()`. Проверка подклассов не выполняется — это упрощение, которое может быть расширено в последующих итерациях.
 
 **Минимальные проверки без SHACL**:
 - Проверка класса через `r.HasClass(expectedClassURI)` — достаточна для прототипа.
@@ -433,7 +435,7 @@ type Person struct {
 **Пример**:
 ```go
 var r semantic.Resource
-r.AddClass(semantic.URI("crm:E21Person"))
+r.AddClass(semantic.URI("crm:E21_Person"))
 // r.ID().IsZero() == true
 // ProjectPerson(&r) → ошибка "ресурс не имеет валидного ID"
 ```
@@ -449,24 +451,24 @@ r.AddClass(semantic.URI("crm:E21Person"))
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E21Person"))
+r.AddClass(semantic.URI("crm:E21_Person"))
 
 // P1 is identified by → ссылка на Appellation Resource
 appellationRes, _ := semantic.New()
-appellationRes.AddClass(semantic.URI("crm:E41Appellation"))
+appellationRes.AddClass(semantic.URI("crm:E41_Appellation"))
 nameLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
-appellationRes.AddProp(semantic.URI("crm:P190_hasSymbolicContent"), nameLit)
+appellationRes.AddProp(semantic.URI("crm:P190_has_symbolic_content"), nameLit)
 
 // Ссылка на Appellation использует его фактический ID
 appellationRef := semantic.NewURIRef(appellationRes.ID())
-r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), appellationRef)
+r.AddProp(semantic.URI("crm:P1_is_identified_by"), appellationRef)
 
 // Регистрация linked Resource в Resolver
 resolver.Add(&appellationRes)
 
 // P98i "was born" → ссылка на Birth Event
 birthRes, _ := semantic.New()
-birthRes.AddClass(semantic.URI("crm:E67Birth"))
+birthRes.AddClass(semantic.URI("crm:E67_Birth"))
 
 // Ссылка на Birth Event использует его фактический ID
 birthRef := semantic.NewURIRef(birthRes.ID())
@@ -488,7 +490,7 @@ resolver.Add(&birthRes)
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E5Event")) // не E21 Person
+r.AddClass(semantic.URI("crm:E5_Event")) // не E21 Person
 
 // Результат:
 // ProjectPerson(r, resolver) → ошибка "Resource не является Person"
@@ -499,11 +501,11 @@ r.AddClass(semantic.URI("crm:E5Event")) // не E21 Person
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E21Person"))
+r.AddClass(semantic.URI("crm:E21_Person"))
 
 // P1 → Literal вместо ссылки на E41 Appellation
 wrongLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
-r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), wrongLit)
+r.AddProp(semantic.URI("crm:P1_is_identified_by"), wrongLit)
 
 // Результат:
 // ProjectPerson(r, resolver) → ошибка "P1 должен ссылаться на E41 Appellation, а не на Literal"
@@ -514,23 +516,23 @@ r.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), wrongLit)
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E5Event"))
+r.AddClass(semantic.URI("crm:E5_Event"))
 
 // P2 has type → ссылка на E55 Type instance
 // Сначала создаём E41 Appellation для имени типа
 typeAppellation, _ := semantic.New()
-typeAppellation.AddClass(semantic.URI("crm:E41Appellation"))
+typeAppellation.AddClass(semantic.URI("crm:E41_Appellation"))
 typeLabel, _ := semantic.NewLiteral("Битва", semantic.URI("xsd:string"), "")
-typeAppellation.AddProp(semantic.URI("crm:P190_hasSymbolicContent"), typeLabel)
+typeAppellation.AddProp(semantic.URI("crm:P190_has_symbolic_content"), typeLabel)
 
 // Создаём E55 Type instance и связываем с Appellation через P1
 typeRes, _ := semantic.New()
-typeRes.AddClass(semantic.URI("crm:E55Type"))
-typeRes.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), semantic.NewURIRef(typeAppellation.ID()))
+typeRes.AddClass(semantic.URI("crm:E55_Type"))
+typeRes.AddProp(semantic.URI("crm:P1_is_identified_by"), semantic.NewURIRef(typeAppellation.ID()))
 
 // Ссылка на E55 Type использует его фактический ID
 typeRef := semantic.NewURIRef(typeRes.ID())
-r.AddProp(semantic.URI("crm:P2_hasType"), typeRef)
+r.AddProp(semantic.URI("crm:P2_has_type"), typeRef)
 
 // Регистрация linked Resources в Resolver
 resolver.Add(&typeAppellation)
@@ -538,15 +540,15 @@ resolver.Add(&typeRes)
 
 // P4 has time-span → ссылка на E52 Time-Span
 timespanRes, _ := semantic.New()
-timespanRes.AddClass(semantic.URI("crm:E52TimeSpan"))
+timespanRes.AddClass(semantic.URI("crm:E52_Time-Span"))
 beginQual, _ := semantic.NewLiteral("1812", semantic.URI("xsd:string"), "")
-timespanRes.AddProp(semantic.URI("crm:P79_beginningIsQualifiedBy"), beginQual)
+timespanRes.AddProp(semantic.URI("crm:P79_beginning_is_qualified_by"), beginQual)
 endQual, _ := semantic.NewLiteral("1812", semantic.URI("xsd:string"), "")
-timespanRes.AddProp(semantic.URI("crm:P80_endIsQualifiedBy"), endQual)
+timespanRes.AddProp(semantic.URI("crm:P80_end_is_qualified_by"), endQual)
 
 // Ссылка на Time-Span использует его фактический ID
 timespanRef := semantic.NewURIRef(timespanRes.ID())
-r.AddProp(semantic.URI("crm:P4_hasTimeSpan"), timespanRef)
+r.AddProp(semantic.URI("crm:P4_has_time-span"), timespanRef)
 
 // Регистрация linked Resource в Resolver
 resolver.Add(&timespanRes)
@@ -607,7 +609,7 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
     // ... валидация класса ...
     
     // P1 is identified by → разрешить каждую ссылку
-    appellationRefs := r.Props(semantic.URI("crm:P1_isIdentifiedBy"))
+    appellationRefs := r.Props(semantic.URI("crm:P1_is_identified_by"))
     for _, ref := range appellationRefs {
         uri, ok := ref.(semantic.URI)
         if !ok {

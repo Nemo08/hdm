@@ -9,16 +9,17 @@ import (
 )
 
 // CRM URI, используемые проекцией Person (DEV-005 §4.1, §5.1).
+// Канонический формат URI — официальные URI CIDOC CRM 7.1.3 (ADR-0001).
 const (
-	uriClassPerson         = semantic.URI("crm:E21Person")
-	uriClassAppellation    = semantic.URI("crm:E41Appellation")
-	uriClassBirth          = semantic.URI("crm:E67Birth")
-	uriClassDeath          = semantic.URI("crm:E69Death")
-	uriPropIsIdentifiedBy  = semantic.URI("crm:P1_isIdentifiedBy")
-	uriPropSymbolicContent = semantic.URI("crm:P190_hasSymbolicContent")
-	uriPropWasBorn         = semantic.URI("crm:P98i_was_born")
-	uriPropDiedIn          = semantic.URI("crm:P100i_died_in")
-	uriPropHasParent       = semantic.URI("crm:P152_has_parent")
+	uriClassPerson         = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")
+	uriClassAppellation    = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E41_Appellation")
+	uriClassBirth          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth")
+	uriClassDeath          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death")
+	uriPropIsIdentifiedBy  = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
+	uriPropSymbolicContent = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content")
+	uriPropWasBorn         = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98i_was_born")
+	uriPropDiedIn          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100i_died_in")
+	uriPropHasParent       = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P152_has_parent")
 
 	uriInternalRefPrefix = "urn:hdm:resource:"
 )
@@ -50,7 +51,7 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 	}
 	if !r.HasClass(uriClassPerson) {
 		return nil, domainerrors.New(domainerrors.CodeInvalid,
-			"domain: ProjectPerson: Resource не имеет класс crm:E21Person")
+			"domain: ProjectPerson: Resource не имеет класс E21_Person")
 	}
 
 	names, err := extractAppellations(r, resolver)

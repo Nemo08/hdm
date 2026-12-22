@@ -7,17 +7,17 @@ import (
 )
 
 // CRM URI, используемые проекцией Event (DEV-005 §4.2, §5.2).
-// Написание URI свойств следует примерам DEV-005 §8.4.
+// Канонический формат URI — официальные URI CIDOC CRM 7.1.3 (ADR-0001).
 const (
-	uriClassEvent                 = semantic.URI("crm:E5Event")
-	uriClassType                  = semantic.URI("crm:E55Type")
-	uriClassTimeSpan              = semantic.URI("crm:E52TimeSpan")
-	uriClassActor                 = semantic.URI("crm:E39Actor")
-	uriPropHasType                = semantic.URI("crm:P2_hasType")
-	uriPropHasTimeSpan            = semantic.URI("crm:P4_hasTimeSpan")
-	uriPropHadParticipant         = semantic.URI("crm:P11_hadParticipant")
-	uriPropBeginningIsQualifiedBy = semantic.URI("crm:P79_beginningIsQualifiedBy")
-	uriPropEndIsQualifiedBy       = semantic.URI("crm:P80_endIsQualifiedBy")
+	uriClassEvent                 = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event")
+	uriClassType                  = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E55_Type")
+	uriClassTimeSpan              = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E52_Time-Span")
+	uriClassActor                 = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor")
+	uriPropHasType                = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P2_has_type")
+	uriPropHasTimeSpan            = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P4_has_time-span")
+	uriPropHadParticipant         = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P11_had_participant")
+	uriPropBeginningIsQualifiedBy = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P79_beginning_is_qualified_by")
+	uriPropEndIsQualifiedBy       = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P80_end_is_qualified_by")
 )
 
 // ProjectEvent извлекает Event (E5) из semantic.Resource (DEV-005 §4.2).
@@ -47,7 +47,7 @@ func ProjectEvent(r *semantic.Resource, resolver Resolver) (*Event, error) {
 	}
 	if !r.HasClass(uriClassEvent) {
 		return nil, domainerrors.New(domainerrors.CodeInvalid,
-			"domain: ProjectEvent: Resource не имеет класс crm:E5Event")
+			"domain: ProjectEvent: Resource не имеет класс E5_Event")
 	}
 
 	types, err := extractTypes(r, resolver)
@@ -165,7 +165,7 @@ func firstLiteralValue(projector string, r *semantic.Resource, predicate semanti
 // как []ActorRef в исходном порядке значений свойства (DEV-005 §4.3).
 // Требует Resolver для разрешения linked E39 Actor Resources.
 //
-// Проверяется наличие класса crm:E39Actor; проверка иерархии подклассов
+// Проверяется наличие класса E39_Actor; проверка иерархии подклассов
 // (E21 Person, E74 Group) не выполняется (DEV-005 §6.4.1).
 // При отсутствии свойства возвращается инициализированный пустой срез, не nil.
 func extractActorRefs(r *semantic.Resource, resolver Resolver) ([]ActorRef, error) {

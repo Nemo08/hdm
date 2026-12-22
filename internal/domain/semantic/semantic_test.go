@@ -22,10 +22,10 @@ func TestNewCreatesResource(t *testing.T) {
 func TestMultipleClasses(t *testing.T) {
 	r, _ := semantic.New()
 
-	if err := r.AddClass(semantic.URI("crm:E21Person")); err != nil {
+	if err := r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
-	if err := r.AddClass(semantic.URI("crm:E70Thing")); err != nil {
+	if err := r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E70_Thing")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 
@@ -33,18 +33,18 @@ func TestMultipleClasses(t *testing.T) {
 	if len(classes) != 2 {
 		t.Fatalf("ожидалось 2 класса, получено %d", len(classes))
 	}
-	if !r.HasClass(semantic.URI("crm:E21Person")) {
-		t.Fatal("HasClass() не нашёл E21Person")
+	if !r.HasClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")) {
+		t.Fatal("HasClass() не нашёл E21_Person")
 	}
-	if !r.HasClass(semantic.URI("crm:E70Thing")) {
-		t.Fatal("HasClass() не нашёл E70Thing")
+	if !r.HasClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E70_Thing")) {
+		t.Fatal("HasClass() не нашёл E70_Thing")
 	}
 }
 
 // Сценарий 2: несколько значений одного свойства
 func TestMultipleValues(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	lit1, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
 	lit2, _ := semantic.NewLiteral("Иван Петров", semantic.URI("xsd:string"), "")
@@ -68,7 +68,7 @@ func TestResourceReferences(t *testing.T) {
 	r2, _ := semantic.New()
 
 	ref := semantic.NewURIRef(r2.ID())
-	pred := semantic.URI("crm:P152HasParent")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P152_has_parent")
 
 	if err := r1.AddProp(pred, ref); err != nil {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
@@ -86,7 +86,7 @@ func TestResourceReferences(t *testing.T) {
 // Сценарий 4: литералы с datatype
 func TestLiteralWithDatatype(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P3HasNote")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P3_has_note")
 
 	lit, err := semantic.NewLiteral("Примечание", semantic.URI("xsd:string"), "")
 	if err != nil {
@@ -117,7 +117,7 @@ func TestLiteralWithDatatype(t *testing.T) {
 // Сценарий 5: литералы с language
 func TestLiteralWithLanguage(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P3HasNote")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P3_has_note")
 
 	lit, err := semantic.NewLiteral("Note", semantic.URI(""), "en")
 	if err != nil {
@@ -141,7 +141,7 @@ func TestLiteralWithLanguage(t *testing.T) {
 // Сценарий 6: различие между отсутствующим свойством и свойством с несколькими значениями
 func TestMissingPropVsMultipleValues(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	// Свойство отсутствует
 	terms := r.Props(pred)
@@ -175,7 +175,7 @@ func TestMissingPropVsMultipleValues(t *testing.T) {
 // Сценарий 7: дубликаты классов
 func TestAddClassNoDuplicate(t *testing.T) {
 	r, _ := semantic.New()
-	uri := semantic.URI("crm:E21Person")
+	uri := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")
 
 	if err := r.AddClass(uri); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
@@ -193,7 +193,7 @@ func TestAddClassNoDuplicate(t *testing.T) {
 // Сценарий 8: дубликаты значений
 func TestAddPropNoDuplicate(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
 
@@ -213,7 +213,7 @@ func TestAddPropNoDuplicate(t *testing.T) {
 // Сценарий 9: копии при возврате
 func TestClassesReturnsCopy(t *testing.T) {
 	r, _ := semantic.New()
-	if err := r.AddClass(semantic.URI("crm:E21Person")); err != nil {
+	if err := r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 
@@ -221,14 +221,14 @@ func TestClassesReturnsCopy(t *testing.T) {
 	classes[0] = semantic.URI("modified")
 
 	// Внутреннее состояние не должно измениться
-	if !r.HasClass(semantic.URI("crm:E21Person")) {
+	if !r.HasClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")) {
 		t.Fatal("изменение полученного slice повлияло на Resource")
 	}
 }
 
 func TestPropsReturnsCopy(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
 	if err := r.AddProp(pred, lit); err != nil {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
@@ -247,7 +247,7 @@ func TestPropsReturnsCopy(t *testing.T) {
 // Сценарий 10: удаление последнего значения
 func TestRemovePropDeletesKey(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	lit1, _ := semantic.NewLiteral("Test1", semantic.URI("xsd:string"), "")
 	lit2, _ := semantic.NewLiteral("Test2", semantic.URI("xsd:string"), "")
@@ -306,7 +306,7 @@ func TestIsInternalRef(t *testing.T) {
 // Сценарий 12: AddProp с nil
 func TestAddPropNilTerm(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	err := r.AddProp(pred, nil)
 	if err == nil {
@@ -320,7 +320,7 @@ func TestAddPropNilTerm(t *testing.T) {
 // Fix 001: AddProp с typed nil (указатель на Literal)
 func TestAddPropTypedNil(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	var typedNil *semantic.Literal
 	err := r.AddProp(pred, typedNil)
@@ -335,7 +335,7 @@ func TestAddPropTypedNil(t *testing.T) {
 // Fix 001: AddProp с указателем на Literal
 func TestAddPropPointerLiteral(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
 	pointer := &lit
@@ -352,7 +352,7 @@ func TestAddPropPointerLiteral(t *testing.T) {
 // Fix 002: Zero-value Resource — AddProp не паникует
 func TestZeroValueResourceAddProp(t *testing.T) {
 	var r semantic.Resource
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	lit, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
 	err := r.AddProp(pred, lit)
@@ -370,12 +370,12 @@ func TestZeroValueResourceAddProp(t *testing.T) {
 func TestZeroValueResourceAddClass(t *testing.T) {
 	var r semantic.Resource
 
-	err := r.AddClass(semantic.URI("crm:E21Person"))
+	err := r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 	if err != nil {
 		t.Fatalf("AddClass() на zero-value Resource не должен возвращать ошибку: %v", err)
 	}
 
-	if !r.HasClass(semantic.URI("crm:E21Person")) {
+	if !r.HasClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")) {
 		t.Fatal("HasClass() не нашёл класс после AddClass на zero-value Resource")
 	}
 }
@@ -420,7 +420,7 @@ func TestNewLiteralDatatypeAndLanguageConflict(t *testing.T) {
 // Дополнительный тест: Literals с разными datatype/language не дублируются
 func TestLiteralEquality(t *testing.T) {
 	r, _ := semantic.New()
-	pred := semantic.URI("crm:P1_isIdentifiedBy")
+	pred := semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
 
 	lit1, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")
 	lit2, _ := semantic.NewLiteral("Test", semantic.URI("xsd:string"), "")

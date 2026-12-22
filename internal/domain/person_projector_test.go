@@ -8,20 +8,20 @@ import (
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
-// newPersonResource создаёт Resource с классом crm:E21Person.
+// newPersonResource создаёт Resource с классом E21_Person.
 func newPersonResource(t *testing.T) *semantic.Resource {
 	t.Helper()
 	res, err := semantic.New()
 	if err != nil {
 		t.Fatalf("semantic.New() вернул ошибку: %v", err)
 	}
-	if err := res.AddClass(semantic.URI("crm:E21Person")); err != nil {
+	if err := res.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 	return &res
 }
 
-// newAppellationResource создаёт Resource с классом crm:E41Appellation.
+// newAppellationResource создаёт Resource с классом E41_Appellation.
 // Если addP190 — добавляет P190 с указанным Literal.
 func newAppellationResource(t *testing.T, addP190 bool) *semantic.Resource {
 	t.Helper()
@@ -29,7 +29,7 @@ func newAppellationResource(t *testing.T, addP190 bool) *semantic.Resource {
 	if err != nil {
 		t.Fatalf("semantic.New() вернул ошибку: %v", err)
 	}
-	if err := res.AddClass(semantic.URI("crm:E41Appellation")); err != nil {
+	if err := res.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E41_Appellation")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 	if addP190 {
@@ -37,7 +37,7 @@ func newAppellationResource(t *testing.T, addP190 bool) *semantic.Resource {
 		if err != nil {
 			t.Fatalf("NewLiteral() вернул ошибку: %v", err)
 		}
-		if err := res.AddProp(semantic.URI("crm:P190_hasSymbolicContent"), lit); err != nil {
+		if err := res.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content"), lit); err != nil {
 			t.Fatalf("AddProp() вернул ошибку: %v", err)
 		}
 	}
@@ -47,7 +47,7 @@ func newAppellationResource(t *testing.T, addP190 bool) *semantic.Resource {
 // addP1 добавляет в person ссылку на appRes через P1.
 func addP1(t *testing.T, person *semantic.Resource, appRes *semantic.Resource) {
 	t.Helper()
-	if err := person.AddProp(semantic.URI("crm:P1_isIdentifiedBy"),
+	if err := person.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"),
 		semantic.NewURIRef(appRes.ID())); err != nil {
 		t.Fatalf("AddProp(P1) вернул ошибку: %v", err)
 	}
@@ -105,14 +105,14 @@ func TestProjectPersonAppellationWithLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("semantic.New() вернул ошибку: %v", err)
 	}
-	if err := appRes.AddClass(semantic.URI("crm:E41Appellation")); err != nil {
+	if err := appRes.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E41_Appellation")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 	lit, err := semantic.NewLiteral("Napoléon", "", "fr")
 	if err != nil {
 		t.Fatalf("NewLiteral() вернул ошибку: %v", err)
 	}
-	if err := appRes.AddProp(semantic.URI("crm:P190_hasSymbolicContent"), lit); err != nil {
+	if err := appRes.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content"), lit); err != nil {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
 	}
 
@@ -228,14 +228,14 @@ func TestProjectPersonWrongClass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("semantic.New() вернул ошибку: %v", err)
 	}
-	if err := event.AddClass(semantic.URI("crm:E5Event")); err != nil {
+	if err := event.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 
 	r := NewInMemoryResolver()
 	_, err = ProjectPerson(&event, r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для Resource без класса crm:E21Person, получено: %v", err)
+		t.Fatalf("ожидался CodeInvalid для Resource без класса E21_Person, получено: %v", err)
 	}
 }
 
@@ -246,7 +246,7 @@ func TestProjectPersonLiteralInP1(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewLiteral() вернул ошибку: %v", err)
 	}
-	if err := person.AddProp(semantic.URI("crm:P1_isIdentifiedBy"), lit); err != nil {
+	if err := person.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"), lit); err != nil {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
 	}
 
@@ -261,7 +261,7 @@ func TestProjectPersonInvalidInternalURI(t *testing.T) {
 	person := newPersonResource(t)
 
 	// URI с некорректным UUID в качестве значения P1.
-	if err := person.AddProp(semantic.URI("crm:P1_isIdentifiedBy"),
+	if err := person.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"),
 		semantic.URI("urn:hdm:resource:not-a-uuid")); err != nil {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
 	}
@@ -293,12 +293,12 @@ func TestProjectPersonMissingLinkedResource(t *testing.T) {
 func TestProjectPersonWrongLinkedClass(t *testing.T) {
 	person := newPersonResource(t)
 
-	// Linked ресурс без класса crm:E41Appellation.
+	// Linked ресурс без класса E41_Appellation.
 	wrong, err := semantic.New()
 	if err != nil {
 		t.Fatalf("semantic.New() вернул ошибку: %v", err)
 	}
-	if err := wrong.AddClass(semantic.URI("crm:E74Group")); err != nil {
+	if err := wrong.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E74_Group")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 	addP1(t, person, &wrong)
@@ -321,11 +321,11 @@ func TestProjectPersonURIInsteadOfLiteralInP190(t *testing.T) {
 	if err != nil {
 		t.Fatalf("semantic.New() вернул ошибку: %v", err)
 	}
-	if err := appRes.AddClass(semantic.URI("crm:E41Appellation")); err != nil {
+	if err := appRes.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E41_Appellation")); err != nil {
 		t.Fatalf("AddClass() вернул ошибку: %v", err)
 	}
 	// P190 с URI вместо ожидаемого Literal.
-	if err := appRes.AddProp(semantic.URI("crm:P190_hasSymbolicContent"),
+	if err := appRes.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content"),
 		semantic.URI("urn:hdm:resource:some-value")); err != nil {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
 	}
@@ -353,7 +353,7 @@ func TestProjectPersonDoesNotModifySource(t *testing.T) {
 	}
 
 	classesBefore := len(person.Classes())
-	propsBefore := len(person.Props(semantic.URI("crm:P1_isIdentifiedBy")))
+	propsBefore := len(person.Props(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")))
 
 	if _, err := ProjectPerson(person, r); err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
@@ -362,7 +362,7 @@ func TestProjectPersonDoesNotModifySource(t *testing.T) {
 	if len(person.Classes()) != classesBefore {
 		t.Fatal("ProjectPerson изменил классы исходного Resource")
 	}
-	if len(person.Props(semantic.URI("crm:P1_isIdentifiedBy"))) != propsBefore {
+	if len(person.Props(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"))) != propsBefore {
 		t.Fatal("ProjectPerson изменил значения P1 исходного Resource")
 	}
 }
@@ -396,7 +396,7 @@ func TestProjectPersonNilResolvedResource(t *testing.T) {
 	person := newPersonResource(t)
 
 	appID := newTestID(t)
-	if err := person.AddProp(semantic.URI("crm:P1_isIdentifiedBy"),
+	if err := person.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"),
 		semantic.NewURIRef(appID)); err != nil {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
 	}
@@ -431,7 +431,7 @@ func addLink(t *testing.T, person *semantic.Resource, predicate semantic.URI, ta
 
 func TestProjectPersonBirthEvent(t *testing.T) {
 	person := newPersonResource(t)
-	birth := newClassResource(t, semantic.URI("crm:E67Birth"))
+	birth := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
 	addLink(t, person, uriPropWasBorn, birth)
 
 	r := NewInMemoryResolver()
@@ -457,7 +457,7 @@ func TestProjectPersonBirthEvent(t *testing.T) {
 
 func TestProjectPersonDeathEvent(t *testing.T) {
 	person := newPersonResource(t)
-	death := newClassResource(t, semantic.URI("crm:E69Death"))
+	death := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death"))
 	addLink(t, person, uriPropDiedIn, death)
 
 	r := NewInMemoryResolver()
@@ -484,8 +484,8 @@ func TestProjectPersonDeathEvent(t *testing.T) {
 func TestProjectPersonMultipleParentsPreserveOrder(t *testing.T) {
 	person := newPersonResource(t)
 
-	first := newClassResource(t, semantic.URI("crm:E21Person"))
-	second := newClassResource(t, semantic.URI("crm:E21Person"))
+	first := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
+	second := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 
 	// Порядок значений P152 должен сохраняться.
 	addLink(t, person, uriPropHasParent, second)
@@ -591,7 +591,7 @@ func TestProjectPersonMissingLinkedEvent(t *testing.T) {
 	person := newPersonResource(t)
 
 	// Ссылка на валидный UUID события, но ресурс не зарегистрирован в Resolver.
-	birth := newClassResource(t, semantic.URI("crm:E67Birth"))
+	birth := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
 	addLink(t, person, uriPropWasBorn, birth)
 
 	r := NewInMemoryResolver()
@@ -605,7 +605,7 @@ func TestProjectPersonMissingLinkedParent(t *testing.T) {
 	person := newPersonResource(t)
 
 	// Ссылка на валидный UUID родителя, но ресурс не зарегистрирован в Resolver.
-	parent := newClassResource(t, semantic.URI("crm:E21Person"))
+	parent := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 	addLink(t, person, uriPropHasParent, parent)
 
 	r := NewInMemoryResolver()
@@ -633,7 +633,7 @@ func TestProjectPersonWrongClassInP98i(t *testing.T) {
 	person := newPersonResource(t)
 
 	// Linked ресурс класса E5 Event вместо ожидаемого E67 Birth.
-	event := newClassResource(t, semantic.URI("crm:E5Event"))
+	event := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event"))
 	addLink(t, person, uriPropWasBorn, event)
 
 	r := NewInMemoryResolver()
@@ -651,7 +651,7 @@ func TestProjectPersonWrongClassInP152(t *testing.T) {
 	person := newPersonResource(t)
 
 	// Linked ресурс класса E74 Group вместо ожидаемого E21 Person.
-	wrong := newClassResource(t, semantic.URI("crm:E74Group"))
+	wrong := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E74_Group"))
 	addLink(t, person, uriPropHasParent, wrong)
 
 	r := NewInMemoryResolver()
@@ -667,8 +667,8 @@ func TestProjectPersonWrongClassInP152(t *testing.T) {
 
 func TestProjectPersonDoesNotModifySourceWithRelationships(t *testing.T) {
 	person := newPersonResource(t)
-	birth := newClassResource(t, semantic.URI("crm:E67Birth"))
-	parent := newClassResource(t, semantic.URI("crm:E21Person"))
+	birth := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
+	parent := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 	addLink(t, person, uriPropWasBorn, birth)
 	addLink(t, person, uriPropHasParent, parent)
 
@@ -703,8 +703,8 @@ func TestProjectPersonDoesNotModifySourceWithRelationships(t *testing.T) {
 // поэтому несколько значений P98i/P100i — ошибка CodeInvalid,
 // без неявного выбора и без молчаливого отбрасывания значений.
 func TestProjectPersonMultipleValuesInSingleEventField(t *testing.T) {
-	first := newClassResource(t, semantic.URI("crm:E67Birth"))
-	second := newClassResource(t, semantic.URI("crm:E67Birth"))
+	first := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
+	second := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
 
 	t.Run("P98i", func(t *testing.T) {
 		person := newPersonResource(t)
@@ -726,8 +726,8 @@ func TestProjectPersonMultipleValuesInSingleEventField(t *testing.T) {
 	})
 
 	t.Run("P100i", func(t *testing.T) {
-		third := newClassResource(t, semantic.URI("crm:E69Death"))
-		fourth := newClassResource(t, semantic.URI("crm:E69Death"))
+		third := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death"))
+		fourth := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death"))
 
 		person := newPersonResource(t)
 		addLink(t, person, uriPropDiedIn, third)

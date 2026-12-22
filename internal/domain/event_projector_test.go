@@ -7,10 +7,10 @@ import (
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
-// newEventResource создаёт Resource с классом crm:E5Event.
+// newEventResource создаёт Resource с классом E5_Event.
 func newEventResource(t *testing.T) *semantic.Resource {
 	t.Helper()
-	return newClassResource(t, semantic.URI("crm:E5Event"))
+	return newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event"))
 }
 
 // addStringProp добавляет в ресурс строковый Literal (xsd:string)
@@ -26,12 +26,12 @@ func addStringProp(t *testing.T, res *semantic.Resource, predicate semantic.URI,
 	}
 }
 
-// newTimeSpanResource создаёт Resource класса crm:E52TimeSpan
+// newTimeSpanResource создаёт Resource класса E52_Time-Span
 // с указанными текстовыми квалификациями границ; пустая строка —
 // соответствующее свойство не добавляется.
 func newTimeSpanResource(t *testing.T, beginQual, endQual string) *semantic.Resource {
 	t.Helper()
-	res := newClassResource(t, semantic.URI("crm:E52TimeSpan"))
+	res := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E52_Time-Span"))
 	if beginQual != "" {
 		addStringProp(t, res, uriPropBeginningIsQualifiedBy, beginQual)
 	}
@@ -44,9 +44,9 @@ func newTimeSpanResource(t *testing.T, beginQual, endQual string) *semantic.Reso
 func TestProjectEventAllProperties(t *testing.T) {
 	event := newEventResource(t)
 
-	typeRes := newClassResource(t, semantic.URI("crm:E55Type"))
+	typeRes := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E55_Type"))
 	tsRes := newTimeSpanResource(t, "1812", "октябрь 1812")
-	actorRes := newClassResource(t, semantic.URI("crm:E39Actor"))
+	actorRes := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor"))
 
 	addLink(t, event, uriPropHasType, typeRes)
 	addLink(t, event, uriPropHasTimeSpan, tsRes)
@@ -90,8 +90,8 @@ func TestProjectEventAllProperties(t *testing.T) {
 func TestProjectEventMultipleTypesPreserveOrder(t *testing.T) {
 	event := newEventResource(t)
 
-	first := newClassResource(t, semantic.URI("crm:E55Type"))
-	second := newClassResource(t, semantic.URI("crm:E55Type"))
+	first := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E55_Type"))
+	second := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E55_Type"))
 
 	// Порядок значений P2 должен сохраняться.
 	addLink(t, event, uriPropHasType, second)
@@ -121,8 +121,8 @@ func TestProjectEventMultipleTypesPreserveOrder(t *testing.T) {
 func TestProjectEventMultipleParticipantsPreserveOrder(t *testing.T) {
 	event := newEventResource(t)
 
-	first := newClassResource(t, semantic.URI("crm:E39Actor"))
-	second := newClassResource(t, semantic.URI("crm:E39Actor"))
+	first := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor"))
+	second := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor"))
 
 	// Порядок значений P11 должен сохраняться.
 	addLink(t, event, uriPropHadParticipant, second)
@@ -233,7 +233,7 @@ func TestProjectEventTimeSpanQualifications(t *testing.T) {
 // значениях P79/P80 сохраняется первое (DEV-005 §3.2).
 func TestProjectEventTimeSpanMultipleQualificationsUsesFirst(t *testing.T) {
 	event := newEventResource(t)
-	tsRes := newClassResource(t, semantic.URI("crm:E52TimeSpan"))
+	tsRes := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E52_Time-Span"))
 	addStringProp(t, tsRes, uriPropBeginningIsQualifiedBy, "первая")
 	addStringProp(t, tsRes, uriPropBeginningIsQualifiedBy, "вторая")
 	addStringProp(t, tsRes, uriPropEndIsQualifiedBy, "конец")
@@ -265,7 +265,7 @@ func TestProjectEventTimeSpanNonLiteralQualification(t *testing.T) {
 	for _, prop := range []semantic.URI{uriPropBeginningIsQualifiedBy, uriPropEndIsQualifiedBy} {
 		t.Run(string(prop), func(t *testing.T) {
 			event := newEventResource(t)
-			tsRes := newClassResource(t, semantic.URI("crm:E52TimeSpan"))
+			tsRes := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E52_Time-Span"))
 			// Некорректный тип значения квалификации: URI вместо Literal.
 			if err := tsRes.AddProp(prop, semantic.URI("urn:hdm:resource:some-value")); err != nil {
 				t.Fatalf("AddProp() вернул ошибку: %v", err)
@@ -367,11 +367,11 @@ func TestProjectEventWrongLinkedClass(t *testing.T) {
 		prop       semantic.URI
 		wrongClass semantic.URI
 	}{
-		{uriPropHasType, semantic.URI("crm:E21Person")},
-		{uriPropHasTimeSpan, semantic.URI("crm:E5Event")},
-		// E21 Person является подклассом E39 Actor, но класса crm:E39Actor
+		{uriPropHasType, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")},
+		{uriPropHasTimeSpan, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event")},
+		// E21 Person является подклассом E39 Actor, но класса E39_Actor
 		// не содержит: проверка иерархии подклассов не выполняется (DEV-005 §6.4.1).
-		{uriPropHadParticipant, semantic.URI("crm:E21Person")},
+		{uriPropHadParticipant, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")},
 	}
 
 	for _, tt := range tests {
@@ -447,20 +447,20 @@ func TestProjectEventZeroValueResource(t *testing.T) {
 }
 
 func TestProjectEventWrongClass(t *testing.T) {
-	person := newClassResource(t, semantic.URI("crm:E21Person"))
+	person := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 
 	r := NewInMemoryResolver()
 	_, err := ProjectEvent(person, r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для Resource без класса crm:E5Event, получено: %v", err)
+		t.Fatalf("ожидался CodeInvalid для Resource без класса E5_Event, получено: %v", err)
 	}
 }
 
 func TestProjectEventDoesNotModifySource(t *testing.T) {
 	event := newEventResource(t)
-	typeRes := newClassResource(t, semantic.URI("crm:E55Type"))
+	typeRes := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E55_Type"))
 	tsRes := newTimeSpanResource(t, "1812", "1813")
-	actorRes := newClassResource(t, semantic.URI("crm:E39Actor"))
+	actorRes := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor"))
 	addLink(t, event, uriPropHasType, typeRes)
 	addLink(t, event, uriPropHasTimeSpan, tsRes)
 	addLink(t, event, uriPropHadParticipant, actorRes)

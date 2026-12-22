@@ -47,8 +47,8 @@ func newLinkedGraph(t *testing.T) *linkedGraph {
 	person := newPersonResource(t)
 	// Person — участник события P11, поэтому явно объявляется и как E39 Actor
 	// (проверка подклассов E21 → E39 не выполняется, DEV-005 §6.4.1).
-	if err := person.AddClass(semantic.URI("crm:E39Actor")); err != nil {
-		t.Fatalf("AddClass(crm:E39Actor) вернул ошибку: %v", err)
+	if err := person.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor")); err != nil {
+		t.Fatalf("AddClass(E39_Actor) вернул ошибку: %v", err)
 	}
 	appellation := newAppellationResource(t, true)
 	typeRes := newClassResource(t, uriClassType)
@@ -256,8 +256,8 @@ func TestIntegrationSnapshotSemantics(t *testing.T) {
 
 	extraParticipant := newPersonResource(t)
 	// Как и исходный Person, дополнительный участник P11 объявляется и как E39 Actor.
-	if err := extraParticipant.AddClass(semantic.URI("crm:E39Actor")); err != nil {
-		t.Fatalf("AddClass(crm:E39Actor) вернул ошибку: %v", err)
+	if err := extraParticipant.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E39_Actor")); err != nil {
+		t.Fatalf("AddClass(E39_Actor) вернул ошибку: %v", err)
 	}
 	addLink(t, g.birth, uriPropHadParticipant, extraParticipant)
 

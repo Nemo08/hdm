@@ -128,11 +128,13 @@ type Term interface{}
 **Недостатки**:
 
 - **Отсутствие типобезопасности**: любой URI может быть subject или predicate. Ошибки в CRM-семантике обнаруживаются только на этапе выполнения или валидации.
-- **Сложность разработки**: вместо `person.DateOfBirth` приходится работать с `graph.FindTriplesBySubject(personID).FindPredicate("crm:P82aAtSomeTimeWithin")`.
+- **Сложность разработки**: вместо `person.DateOfBirth` приходится работать с `graph.FindTriplesBySubject(personID).FindPredicate("crm:P82_at_some_time_within")`.
 - **Производительность**: поиск по graph traversal медленнее, чем прямые ссылки в Go-структурах (хотя индексы могут помочь).
 - **Валидация**: требуется отдельный слой SHACL или аналогичный для проверки CRM-ограничений.
 - **Сложность сериализации**: RDF требует каноникализации (W3C RDFC-1.0) для детерминированной сериализации (§6.7 драфта).
 - **Нарушение AGENTS.md §14**: "универсальная сущность Relation для любых связей" и "универсальная сущность Assertion для любых утверждений" — RDF-модель приближается к этим антипаттернам.
+
+**О префиксе `crm:`** (ADR-0001): в документации `crm:` — сокращение, привязанное к официальному базовому URI `http://www.cidoc-crm.org/cidoc-crm/`; фрагмент после него — официальный идентификатор CIDOC CRM 7.1.3 (например, `crm:E21_Person`, `crm:P82_at_some_time_within`). Каноническое значение, хранимое в коде (`semantic.URI`), — полный URI (например, `http://www.cidoc-crm.org/cidoc-crm/E21_Person`); сокращённая форма используется в примерах и описаниях для читаемости.
 
 **Оценка**: **частично рекомендуется** как уровень хранения/обмена, но не как Domain Core.
 
@@ -195,7 +197,7 @@ package semantic
 
 type Resource struct {
     ID     identity.ID
-    Class  URI  // e.g. "crm:E21.Person"
+    Class  URI  // e.g. "crm:E21_Person"
     Props  map[URI][]Term
 }
 
@@ -292,7 +294,7 @@ func ProjectPerson(res semantic.Resource) (Person, error)
 **Недостатки**:
 
 - Потеря типобезопасности Go.
-- Сложность разработки: вместо `person.Name` — `resource.Props("crm:P1Identifies")[0].(Literal).Value`.
+- Сложность разработки: вместо `person.Name` — `resource.Props("crm:P1i_identifies")[0].(Literal).Value`.
 
 ---
 
@@ -488,7 +490,7 @@ func (r *Resource) RemoveProp(predicate URI, term Term)
 Person1 (UUID: 0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b5)
   Internal IRI: urn:hdm:resource:0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b5
   props:
-    crm:P152HasParent: [
+    crm:P152_has_parent: [
       "urn:hdm:resource:0194a1b2-c3d4-7e5f-8a9b-c0d1e2f3a4b6"  // внутренняя ссылка на Person2
     ]
 ```
@@ -557,7 +559,7 @@ package domain
 
 // ProjectPerson создаёт типизированное представление Person из semantic.Resource.
 func ProjectPerson(res semantic.Resource) (Person, error) {
-    if !res.HasClass("crm:E21.Person") {
+    if !res.HasClass("crm:E21_Person") {
         return Person{}, domainerrors.New(domainerrors.CodeInvalid, "resource is not E21 Person")
     }
     
@@ -766,25 +768,25 @@ const (
 **Представление в гибридной модели**:
 
 - Исторические объекты и события — `Resource` в семантическом слое.
-- Утверждения — `Resource` с классом `crm:E13.AttributeAssignment` и props, связывающими субъект, атрибут и источник.
-- Источники — `Resource` с классом `crm:E31.Document` и т.д.
+- Утверждения — `Resource` с классом `crm:E13_Attribute_Assignment` и props, связывающими субъект, атрибут и источник.
+- Источники — `Resource` с классом `crm:E31_Document` и т.д.
 - Проекторы могут извлекать утверждения для прикладного слоя, если это нужно для UI.
 
 **Пример** (гипотетический, проверен по CIDOC CRM 7.1.3):
 
 ```
 Родственная связь (multiple instantiation):
-Person1 (E21 Person) --[crm:P152HasParent]--> Person2 (E21 Person)
+Person1 (E21 Person) --[crm:P152_has_parent]--> Person2 (E21 Person)
 
 Примечание: E21 Person — subclass of E20 Biological Object и E39 Actor.
 В CRM multiple instantiation позволяет ресурсу быть одновременно E21 и E74 Group,
 но обычно Person — это один ресурс с одним классом.
 
 Утверждение об атрибуте (Attribute Assignment):
-AttributeAssignment (E13) --[crm:P140AssignedAttributeTo]--> Person1 (E21)
-AttributeAssignment --[crm:P141Assigned]--> Person2 (E21, как значение атрибута)
-AttributeAssignment --[crm:P177AssignedPropertyType]--> PropertyType "parent" (E55 Type, как ресурс с меткой)
-AttributeAssignment --[crm:P14CarriedOutBy]--> Researcher (E21 Person или E74 Group)
+AttributeAssignment (E13) --[crm:P140_assigned_attribute_to]--> Person1 (E21)
+AttributeAssignment --[crm:P141_assigned]--> Person2 (E21, как значение атрибута)
+AttributeAssignment --[crm:P177_assigned_property_of_type]--> PropertyType "parent" (E55 Type, как ресурс с меткой)
+AttributeAssignment --[crm:P14_carried_out_by]--> Researcher (E21 Person или E74 Group)
 
 Примечание по CIDOC CRM 7.1.3:
 - P140 AssignedAttributeTo: domain E13 Attribute Assignment, range E1 CRM Entity.
@@ -968,7 +970,7 @@ Domain Core содержит **минимальный набор понятий*
 
 ### 6.1. Хранение
 
-Семантический слой хранит все triples **упрощённого RDF Graph** (default graph only) без фильтрации (см. §2.2.1 и §3.2). Если при импорте encountered URI `crm:XY9.NonExistentClass`, он сохраняется как есть.
+Семантический слой хранит все triples **упрощённого RDF Graph** (default graph only) без фильтрации (см. §2.2.1 и §3.2). Если при импорте encountered URI `crm:XY9_NonExistentClass`, он сохраняется как есть.
 
 **Ограничения модели** (не противоречие требованию сохранности):
 
