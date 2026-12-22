@@ -3,8 +3,9 @@
 Проект: Historical Data Model (HDM)  
 Этап: Stage 0 — Technical Prototype  
 Тип задачи: Architecture / Technical Design  
-Статус: Proposed (ожидает архитектурного ревью)  
-Дата: 2026-12-21
+Статус: Accepted (архитектурное ревью проведено; формат CRM URI зафиксирован в ADR-0001)  
+Дата: 2026-12-21  
+Обновлено: 2026-12-22
 
 ---
 
@@ -51,7 +52,7 @@
 - Subclass: E4 Period.
 - Минимальные свойства для временной аннотации.
 
-**О префиксе `crm:`** (ADR-0001): в документации `crm:` — сокращение, привязанное к официальному базовому URI `http://www.cidoc-crm.org/cidoc-crm/`; фрагмент после него — официальный идентификатор CIDOC CRM 7.1.3 (например, `crm:E21_Person`, `crm:P1_is_identified_by`). Каноническое значение, хранимое в коде (`semantic.URI`), — полный URI (например, `http://www.cidoc-crm.org/cidoc-crm/E21_Person`); сокращённая форма используется в примерах и описаниях для читаемости.
+**О префиксе `crm:`** (ADR-0001): в документации `crm:` — сокращение, привязанное к официальному базовому URI `http://www.cidoc-crm.org/cidoc-crm/`; фрагмент после него — официальный идентификатор CIDOC CRM 7.1.3 (например, `crm:E21_Person`, `crm:P1_is_identified_by`). Каноническое значение, хранимое в коде (`semantic.URI`), — полный URI (например, `http://www.cidoc-crm.org/cidoc-crm/E21_Person`); сокращённая форма `crm:` используется в прозе, таблицах и концептуальных RDF-примерах для читаемости; в Go-примерах показывается полный URI, поскольку механизм развёртывания префиксов в коде отсутствует.
 
 ---
 
@@ -102,8 +103,8 @@ type EventRef struct {
 
 **Что НЕ включается в минимальную проекцию**:
 - E22 HumanMadeThing (артефакты, связанные с человеком).
-- P87 isIdentifiedBy (идентификационные коды).
-- P107 hasCurrentOrFormerResidence (местопребывание).
+- P48 has preferred identifier (предпочтительный идентификатор, E42 Identifier).
+- P74 has current or former residence (местопребывание, E53 Place).
 - Прочие свойства E21 — расширяются в последующих итерациях.
 
 ### 3.2. Event (E5)
@@ -174,6 +175,7 @@ type ActorRef struct {
 // - Resource не имеет класса crm:E21_Person → ошибка "неверный класс".
 // - Linked Resource не найден → ошибка CodeNotFound.
 // - Linked Resource имеет неверный класс → ошибка CodeInvalid.
+// - Несколько значений одиночных свойств (P98i "was born", P100i "died in") → ошибка CodeInvalid.
 func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error)
 ```
 
@@ -199,6 +201,7 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error)
 // - Resource не имеет класса crm:E5_Event → ошибка "неверный класс".
 // - Linked Resource не найден → ошибка CodeNotFound.
 // - Linked Resource имеет неверный класс → ошибка CodeInvalid.
+// - Несколько значений свойства P4 "has time-span" → ошибка CodeInvalid.
 func ProjectEvent(r *semantic.Resource, resolver Resolver) (*Event, error)
 ```
 
@@ -209,25 +212,37 @@ func ProjectEvent(r *semantic.Resource, resolver Resolver) (*Event, error)
 ### 4.3. Вспомогательные функции
 
 ```go
-// extractAppellations извлекает P1 isIdentifiedBy как []Appellation.
+// extractAppellations извлекает P1 "is identified by" как []Appellation.
 // Требует Resolver для разрешения linked E41 Resources.
+// Значение имени извлекается через P190 разрешённого Resource (первое значение).
 func extractAppellations(r *semantic.Resource, resolver Resolver) ([]Appellation, error)
 
-// extractTimeSpan извлекает P4 hasTimeSpan как *TimeSpan.
+// extractTimeSpan извлекает P4 "has time-span" как *TimeSpan.
 // Требует Resolver для разрешения linked E52 Resource.
+// Поле модели проекции одиночное: несколько значений P4 — CodeInvalid.
+// Квалификации границ извлекаются из P79/P80 linked Resource (первое значение).
 func extractTimeSpan(r *semantic.Resource, resolver Resolver) (*TimeSpan, error)
 
 // extractEventRef извлекает ссылку на Event (birth/death) как *EventRef.
-// Требует Resolver для разрешения linked Resource и проверки класса.
-func extractEventRef(r *semantic.Resource, predicate semantic.URI, resolver Resolver) (*EventRef, error)
+// Требует Resolver для разрешения linked Resource и проверки ожидаемого класса
+// (E67 Birth или E69 Death). Поле модели проекции одиночное:
+// несколько значений свойства — CodeInvalid.
+func extractEventRef(r *semantic.Resource, predicate semantic.URI, expectedClass semantic.URI, resolver Resolver) (*EventRef, error)
 
-// extractPersonRefs извлекает ссылки на Parent Person как []PersonRef.
+// extractPersonRefs извлекает все ссылки на родителей (P152 "has parent")
+// как []PersonRef в исходном порядке значений свойства.
 // Требует Resolver для разрешения linked E21 Resources.
 func extractPersonRefs(r *semantic.Resource, predicate semantic.URI, resolver Resolver) ([]PersonRef, error)
 
-// extractActorRefs извлекает ссылки на E39 Actor как []ActorRef.
-// Требует Resolver для разрешения linked Resources.
-func extractActorRefs(r *semantic.Resource, predicate semantic.URI, resolver Resolver) ([]ActorRef, error)
+// extractActorRefs извлекает всех участников события (P11 "had participant")
+// как []ActorRef в исходном порядке значений свойства.
+// Требует Resolver для разрешения linked E39 Actor Resources.
+func extractActorRefs(r *semantic.Resource, resolver Resolver) ([]ActorRef, error)
+
+// extractTypes извлекает P2 "has type" как []semantic.URI — ссылки на linked
+// E55 Type Resources (не URI классов) в исходном порядке значений свойства.
+// Требует Resolver для разрешения linked E55 Type Resources.
+func extractTypes(r *semantic.Resource, resolver Resolver) ([]semantic.URI, error)
 ```
 
 ---
@@ -284,11 +299,15 @@ func extractActorRefs(r *semantic.Resource, predicate semantic.URI, resolver Res
 
 ### 6.3. Несколько значений одного свойства
 
-**Сценарий**: Person имеет несколько P1 is identified by (разные ссылки на E41 Appellation).
+**Сценарий**: свойство имеет несколько значений — несколько ссылок на linked Resources или несколько Literal.
 
-**Поведение**: все значения извлекаются в `[]Appellation`. Проектор разрешает каждую ссылку на linked Resource и извлекает его данные. Порядок сохраняется как в исходном Resource.
+**Поведение зависит от кардинальности поля проекции**:
 
-**Пример**:
+1. **Множественные поля** (`names` (P1), `parents` (P152), `participants` (P11), `types` (P2)): извлекаются все значения, порядок сохраняется как в исходном Resource. Проектор разрешает каждую ссылку на linked Resource и извлекает его данные.
+
+2. **Одиночные поля** (`birthEvent` (P98i), `deathEvent` (P100i), `timeSpan` (P4)): при нескольких значениях свойства возвращается ошибка `CodeInvalid`. Неявный выбор первого значения с отбрасыванием остальных не допускается — молчаливая потеря данных недопустима.
+
+**Пример** (множественное поле P1):
 ```go
 // Resource имеет:
 // P1 → URI("urn:hdm:resource:<uuid1>") // ссылка на Appellation1
@@ -298,6 +317,10 @@ func extractActorRefs(r *semantic.Resource, predicate semantic.URI, resolver Res
 // Каждая Appellation содержит данные из соответствующего linked Resource
 ```
 
+**Квалификации литералов (P190, P79, P80)**: модель проекции использует строковые поля, поэтому при нескольких значениях сохраняется первое (§3.1, §3.2). Для P190 это ограничение минимальной проекции: в CIDOC CRM 7.1.3 P190 допускает несколько значений (количественная характеристика: many to many).
+
+**Примечание**: ошибка проекции P190/P79/P80 (например, первое значение не является `semantic.Literal`) — это ограничение минимальной проекции (строковое поле), а не вердикт о валидности исходного графа Resource в терминах CRM. Проекция не является CRM-валидатором (§6.4.1): она извлекает данные и возвращает ошибку, если не может представить их в типизированной модели.
+
 ### 6.4. Несколько CRM-классов у ресурса
 
 **Сценарий**: Resource имеет классы `crm:E21_Person` и `crm:E74_Group`.
@@ -306,7 +329,7 @@ func extractActorRefs(r *semantic.Resource, predicate semantic.URI, resolver Res
 
 **Проверка**:
 ```go
-if !r.HasClass(semantic.URI("crm:E21_Person")) {
+if !r.HasClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")) {
     return nil, domainerrors.New(domainerrors.CodeInvalid, "Resource не является Person")
 }
 ```
@@ -414,7 +437,7 @@ type Person struct {
 - Позволяет проверить гипотезу DEV-003 §9.2 без сложной инфраструктуры.
 - соответствующий паттерн "read-only projection" в Event Sourcing.
 
-**Ограничение**: при изменяемых данных в приложении可能需要 механизм инвалидации или перепроецирования. Это выходит за рамки DEV-005 и требует отдельного архитектурного решения.
+**Ограничение**: при изменяемых данных в приложении может потребоваться механизм инвалидации или перепроецирования. Это выходит за рамки DEV-005 и требует отдельного архитектурного решения.
 
 ### 7.3. Zero-value Resource
 
@@ -435,7 +458,7 @@ type Person struct {
 **Пример**:
 ```go
 var r semantic.Resource
-r.AddClass(semantic.URI("crm:E21_Person"))
+r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 // r.ID().IsZero() == true
 // ProjectPerson(&r) → ошибка "ресурс не имеет валидного ID"
 ```
@@ -451,31 +474,37 @@ r.AddClass(semantic.URI("crm:E21_Person"))
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E21_Person"))
+r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 
 // P1 is identified by → ссылка на Appellation Resource
 appellationRes, _ := semantic.New()
-appellationRes.AddClass(semantic.URI("crm:E41_Appellation"))
+appellationRes.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E41_Appellation"))
 nameLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
-appellationRes.AddProp(semantic.URI("crm:P190_has_symbolic_content"), nameLit)
+appellationRes.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content"), nameLit)
 
 // Ссылка на Appellation использует его фактический ID
 appellationRef := semantic.NewURIRef(appellationRes.ID())
-r.AddProp(semantic.URI("crm:P1_is_identified_by"), appellationRef)
+r.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"), appellationRef)
 
-// Регистрация linked Resource в Resolver
-resolver.Add(&appellationRes)
+// Регистрация linked Resource в Resolver.
+// InMemoryResolver.Add возвращает error: отклоняет nil Resource
+// и Resource с нулевым ID.
+if err := resolver.Add(&appellationRes); err != nil {
+    // обработка ошибки регистрации
+}
 
 // P98i "was born" → ссылка на Birth Event
 birthRes, _ := semantic.New()
-birthRes.AddClass(semantic.URI("crm:E67_Birth"))
+birthRes.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth"))
 
 // Ссылка на Birth Event использует его фактический ID
 birthRef := semantic.NewURIRef(birthRes.ID())
-r.AddProp(semantic.URI("crm:P98i_was_born"), birthRef)
+r.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98i_was_born"), birthRef)
 
 // Регистрация linked Resource в Resolver
-resolver.Add(&birthRes)
+if err := resolver.Add(&birthRes); err != nil {
+    // обработка ошибки регистрации
+}
 
 // Результат (требуется Resolver для разрешения linked Resources):
 // Person {
@@ -490,7 +519,7 @@ resolver.Add(&birthRes)
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E5_Event")) // не E21 Person
+r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event")) // не E21 Person
 
 // Результат:
 // ProjectPerson(r, resolver) → ошибка "Resource не является Person"
@@ -501,11 +530,11 @@ r.AddClass(semantic.URI("crm:E5_Event")) // не E21 Person
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E21_Person"))
+r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 
 // P1 → Literal вместо ссылки на E41 Appellation
 wrongLit, _ := semantic.NewLiteral("Иван", semantic.URI("xsd:string"), "")
-r.AddProp(semantic.URI("crm:P1_is_identified_by"), wrongLit)
+r.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"), wrongLit)
 
 // Результат:
 // ProjectPerson(r, resolver) → ошибка "P1 должен ссылаться на E41 Appellation, а не на Literal"
@@ -516,42 +545,48 @@ r.AddProp(semantic.URI("crm:P1_is_identified_by"), wrongLit)
 **Входные данные**:
 ```go
 r, _ := semantic.New()
-r.AddClass(semantic.URI("crm:E5_Event"))
+r.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event"))
 
 // P2 has type → ссылка на E55 Type instance
 // Сначала создаём E41 Appellation для имени типа
 typeAppellation, _ := semantic.New()
-typeAppellation.AddClass(semantic.URI("crm:E41_Appellation"))
+typeAppellation.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E41_Appellation"))
 typeLabel, _ := semantic.NewLiteral("Битва", semantic.URI("xsd:string"), "")
-typeAppellation.AddProp(semantic.URI("crm:P190_has_symbolic_content"), typeLabel)
+typeAppellation.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content"), typeLabel)
 
 // Создаём E55 Type instance и связываем с Appellation через P1
 typeRes, _ := semantic.New()
-typeRes.AddClass(semantic.URI("crm:E55_Type"))
-typeRes.AddProp(semantic.URI("crm:P1_is_identified_by"), semantic.NewURIRef(typeAppellation.ID()))
+typeRes.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E55_Type"))
+typeRes.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"), semantic.NewURIRef(typeAppellation.ID()))
 
 // Ссылка на E55 Type использует его фактический ID
 typeRef := semantic.NewURIRef(typeRes.ID())
-r.AddProp(semantic.URI("crm:P2_has_type"), typeRef)
+r.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P2_has_type"), typeRef)
 
 // Регистрация linked Resources в Resolver
-resolver.Add(&typeAppellation)
-resolver.Add(&typeRes)
+if err := resolver.Add(&typeAppellation); err != nil {
+    // обработка ошибки регистрации
+}
+if err := resolver.Add(&typeRes); err != nil {
+    // обработка ошибки регистрации
+}
 
 // P4 has time-span → ссылка на E52 Time-Span
 timespanRes, _ := semantic.New()
-timespanRes.AddClass(semantic.URI("crm:E52_Time-Span"))
+timespanRes.AddClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E52_Time-Span"))
 beginQual, _ := semantic.NewLiteral("1812", semantic.URI("xsd:string"), "")
-timespanRes.AddProp(semantic.URI("crm:P79_beginning_is_qualified_by"), beginQual)
+timespanRes.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P79_beginning_is_qualified_by"), beginQual)
 endQual, _ := semantic.NewLiteral("1812", semantic.URI("xsd:string"), "")
-timespanRes.AddProp(semantic.URI("crm:P80_end_is_qualified_by"), endQual)
+timespanRes.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P80_end_is_qualified_by"), endQual)
 
 // Ссылка на Time-Span использует его фактический ID
 timespanRef := semantic.NewURIRef(timespanRes.ID())
-r.AddProp(semantic.URI("crm:P4_has_time-span"), timespanRef)
+r.AddProp(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P4_has_time-span"), timespanRef)
 
 // Регистрация linked Resource в Resolver
-resolver.Add(&timespanRes)
+if err := resolver.Add(&timespanRes); err != nil {
+    // обработка ошибки регистрации
+}
 
 // Результат (требуется Resolver):
 // Event {
@@ -589,8 +624,17 @@ func NewInMemoryResolver() *InMemoryResolver {
     }
 }
 
-func (r *InMemoryResolver) Add(res *semantic.Resource) {
+// Add регистрирует Resource в Resolver: отклоняет nil Resource
+// и Resource с нулевым ID (ошибка CodeInvalid).
+func (r *InMemoryResolver) Add(res *semantic.Resource) error {
+    if res == nil {
+        return domainerrors.New(domainerrors.CodeInvalid, "Resolver.Add: Resource не может быть nil")
+    }
+    if res.ID().IsZero() {
+        return domainerrors.New(domainerrors.CodeInvalid, "Resolver.Add: Resource не имеет валидного ID")
+    }
     r.resources[res.ID()] = res
+    return nil
 }
 
 func (r *InMemoryResolver) Resolve(id identity.ID) (*semantic.Resource, error) {
@@ -609,7 +653,7 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
     // ... валидация класса ...
     
     // P1 is identified by → разрешить каждую ссылку
-    appellationRefs := r.Props(semantic.URI("crm:P1_is_identified_by"))
+    appellationRefs := r.Props(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by"))
     for _, ref := range appellationRefs {
         uri, ok := ref.(semantic.URI)
         if !ok {
@@ -666,7 +710,7 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 
 ---
 
-## 10. Критерии успешности будущего прототипа
+## 10. Критерии успешности прототипа
 
 ### 10.1. Функциональные критерии
 
@@ -693,6 +737,8 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 ---
 
 ## 11. План реализации
+
+> **Статус (2026-12-22)**: прототип реализован — структуры `Person`, `Event` и проекторы `ProjectPerson`/`ProjectEvent` существуют в `internal/domain`. План ниже сохранён как исходный и не переписывается задним числом.
 
 ### 11.1. Итерация 1: Базовые проекции
 
@@ -743,4 +789,4 @@ DEV-005 определяет минимальный контракт типиз�
 5. Валидация типов связанных ресурсов (§6.4.1): минимальные проверки без SHACL.
 6. CodeNotFound при отсутствии связанных ресурсов (§9.4).
 
-**Следующий шаг**: реализация прототипа проекций (итерация 1) и проверка гипотезы DEV-003 §9.2.
+**Следующий шаг**: проверка гипотезы DEV-003 §9.2 (эксперимент 2). Прототип проекций реализован (§11).

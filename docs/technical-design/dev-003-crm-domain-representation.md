@@ -134,7 +134,7 @@ type Term interface{}
 - **Сложность сериализации**: RDF требует каноникализации (W3C RDFC-1.0) для детерминированной сериализации (§6.7 драфта).
 - **Нарушение AGENTS.md §14**: "универсальная сущность Relation для любых связей" и "универсальная сущность Assertion для любых утверждений" — RDF-модель приближается к этим антипаттернам.
 
-**О префиксе `crm:`** (ADR-0001): в документации `crm:` — сокращение, привязанное к официальному базовому URI `http://www.cidoc-crm.org/cidoc-crm/`; фрагмент после него — официальный идентификатор CIDOC CRM 7.1.3 (например, `crm:E21_Person`, `crm:P82_at_some_time_within`). Каноническое значение, хранимое в коде (`semantic.URI`), — полный URI (например, `http://www.cidoc-crm.org/cidoc-crm/E21_Person`); сокращённая форма используется в примерах и описаниях для читаемости.
+**О префиксе `crm:`** (ADR-0001): в документации `crm:` — сокращение, привязанное к официальному базовому URI `http://www.cidoc-crm.org/cidoc-crm/`; фрагмент после него — официальный идентификатор CIDOC CRM 7.1.3 (например, `crm:E21_Person`, `crm:P82_at_some_time_within`). Каноническое значение, хранимое в коде (`semantic.URI`), — полный URI (например, `http://www.cidoc-crm.org/cidoc-crm/E21_Person`); сокращённая форма `crm:` используется в прозе, таблицах и концептуальных RDF-примерах для читаемости; в Go-примерах показывается полный URI, поскольку механизм развёртывания префиксов в коде отсутствует.
 
 **Оценка**: **частично рекомендуется** как уровень хранения/обмена, но не как Domain Core.
 
@@ -559,7 +559,7 @@ package domain
 
 // ProjectPerson создаёт типизированное представление Person из semantic.Resource.
 func ProjectPerson(res semantic.Resource) (Person, error) {
-    if !res.HasClass("crm:E21_Person") {
+    if !res.HasClass(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person")) {
         return Person{}, domainerrors.New(domainerrors.CodeInvalid, "resource is not E21 Person")
     }
     
