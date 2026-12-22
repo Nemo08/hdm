@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Nemo08/hdm/internal/domain/profile"
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
@@ -215,14 +216,14 @@ func TestIntegrationPersonAndEventOnLinkedGraph(t *testing.T) {
 	before := graphState(g)
 
 	// Проверка 1: ProjectPerson извлекает Person, имя и ссылку на Birth.
-	personProj, err := ProjectPerson(g.person, g.resolver)
+	personProj, err := ProjectPerson(g.person, profile.Base(), g.resolver)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
 	birthRef := requirePersonProjection(t, g, personProj)
 
 	// Проверка 2: ProjectEvent извлекает тот же Birth как Event.
-	eventProj, err := ProjectEvent(g.birth, g.resolver)
+	eventProj, err := ProjectEvent(g.birth, profile.Base(), g.resolver)
 	if err != nil {
 		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 	}
@@ -331,11 +332,11 @@ func requireEventSnapshot(t *testing.T, g *linkedGraph, eventProj *Event) {
 func TestIntegrationSnapshotSemantics(t *testing.T) {
 	g := newLinkedGraph(t)
 
-	personProj, err := ProjectPerson(g.person, g.resolver)
+	personProj, err := ProjectPerson(g.person, profile.Base(), g.resolver)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
-	eventProj, err := ProjectEvent(g.birth, g.resolver)
+	eventProj, err := ProjectEvent(g.birth, profile.Base(), g.resolver)
 	if err != nil {
 		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 	}

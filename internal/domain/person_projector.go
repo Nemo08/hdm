@@ -5,6 +5,7 @@ import (
 
 	"github.com/Nemo08/hdm/internal/domain/domainerrors"
 	"github.com/Nemo08/hdm/internal/domain/identity"
+	"github.com/Nemo08/hdm/internal/domain/profile"
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
@@ -36,7 +37,15 @@ const (
 //     в исходном порядке значений (см. extractPersonRefs);
 //   - исходные Resources не изменяются;
 //   - рекурсивная проекция связанных ресурсов не выполняется.
-func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
+//
+// Проверка профиля (DEV-006 §7.1, интеграция B1): перед созданием проекции
+// проверяется уровень поддержки класса E21_Person в переданном Profile.
+// Если уровень ниже SupportReadOnly (класс отсутствует в профиле или записан
+// как SupportOpaque), проекция не создаётся и возвращается ошибка
+// CodeUnsupported (§7.3). Проверка выполняется после проверки входных данных
+// (HasClass): профиль описывает возможности прикладного слоя, а не
+// валидность Resource; Profile не модифицируется.
+func ProjectPerson(r *semantic.Resource, p profile.Profile, resolver Resolver) (*Person, error) {
 	if r == nil {
 		return nil, domainerrors.New(domainerrors.CodeInvalid,
 			"domain: ProjectPerson: Resource не может быть nil")
@@ -52,6 +61,10 @@ func ProjectPerson(r *semantic.Resource, resolver Resolver) (*Person, error) {
 	if !r.HasClass(uriClassPerson) {
 		return nil, domainerrors.New(domainerrors.CodeInvalid,
 			"domain: ProjectPerson: Resource не имеет класс E21_Person")
+	}
+	if !p.IsSupported(uriClassPerson) {
+		return nil, domainerrors.Newf(domainerrors.CodeUnsupported,
+			"domain: ProjectPerson: конструкция %s не поддерживается прикладным слоем", uriClassPerson)
 	}
 
 	names, err := extractAppellations(r, resolver)

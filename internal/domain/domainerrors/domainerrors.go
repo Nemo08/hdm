@@ -22,6 +22,12 @@ const (
 	CodeNotFound Code = "not_found"
 	// CodeInternal означает внутреннюю ошибку предметной логики.
 	CodeInternal Code = "internal"
+	// CodeUnsupported означает, что конструкция корректна как Resource,
+	// но её класс не поддерживается прикладным слоем: уровень поддержки
+	// ниже SupportReadOnly или класс отсутствует в профиле (DEV-006 §7.3).
+	// Неподдерживаемая конструкция не является некорректными входными
+	// данными: для некорректных данных используется CodeInvalid.
+	CodeUnsupported Code = "unsupported"
 )
 
 // Error — доменная ошибка HDM.

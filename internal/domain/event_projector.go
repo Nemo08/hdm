@@ -3,6 +3,7 @@ package domain
 import (
 	"github.com/Nemo08/hdm/internal/domain/domainerrors"
 	"github.com/Nemo08/hdm/internal/domain/identity"
+	"github.com/Nemo08/hdm/internal/domain/profile"
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
@@ -32,7 +33,15 @@ const (
 //     в исходном порядке значений (см. extractActorRefs);
 //   - исходные Resources не изменяются;
 //   - рекурсивная проекция связанных ресурсов не выполняется.
-func ProjectEvent(r *semantic.Resource, resolver Resolver) (*Event, error) {
+//
+// Проверка профиля (DEV-006 §7.1, интеграция B1): перед созданием проекции
+// проверяется уровень поддержки класса E5_Event в переданном Profile.
+// Если уровень ниже SupportReadOnly (класс отсутствует в профиле или записан
+// как SupportOpaque), проекция не создаётся и возвращается ошибка
+// CodeUnsupported (§7.3). Проверка выполняется после проверки входных данных
+// (HasClass): профиль описывает возможности прикладного слоя, а не
+// валидность Resource; Profile не модифицируется.
+func ProjectEvent(r *semantic.Resource, p profile.Profile, resolver Resolver) (*Event, error) {
 	if r == nil {
 		return nil, domainerrors.New(domainerrors.CodeInvalid,
 			"domain: ProjectEvent: Resource не может быть nil")
@@ -48,6 +57,10 @@ func ProjectEvent(r *semantic.Resource, resolver Resolver) (*Event, error) {
 	if !r.HasClass(uriClassEvent) {
 		return nil, domainerrors.New(domainerrors.CodeInvalid,
 			"domain: ProjectEvent: Resource не имеет класс E5_Event")
+	}
+	if !p.IsSupported(uriClassEvent) {
+		return nil, domainerrors.Newf(domainerrors.CodeUnsupported,
+			"domain: ProjectEvent: конструкция %s не поддерживается прикладным слоем", uriClassEvent)
 	}
 
 	types, err := extractTypes(r, resolver)

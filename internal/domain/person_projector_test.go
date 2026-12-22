@@ -5,6 +5,7 @@ import (
 
 	"github.com/Nemo08/hdm/internal/domain/domainerrors"
 	"github.com/Nemo08/hdm/internal/domain/identity"
+	"github.com/Nemo08/hdm/internal/domain/profile"
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
@@ -57,7 +58,7 @@ func TestProjectPersonWithoutP1(t *testing.T) {
 	person := newPersonResource(t)
 	r := NewInMemoryResolver()
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
@@ -79,7 +80,7 @@ func TestProjectPersonSingleAppellation(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
@@ -123,7 +124,7 @@ func TestProjectPersonAppellationWithLanguage(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
@@ -157,7 +158,7 @@ func TestProjectPersonMultipleAppellationsPreserveOrder(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
@@ -180,7 +181,7 @@ func TestProjectPersonAppellationWithoutP190(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() не должен падать при отсутствии P190: %v", err)
 	}
@@ -226,7 +227,7 @@ func TestProjectPersonMultipleP190ValuesUsesFirst(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
@@ -253,7 +254,7 @@ func TestProjectPersonMultipleP190ValuesUsesFirst(t *testing.T) {
 func TestProjectPersonNilResource(t *testing.T) {
 	r := NewInMemoryResolver()
 
-	_, err := ProjectPerson(nil, r)
+	_, err := ProjectPerson(nil, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для nil Resource, получено: %v", err)
 	}
@@ -262,17 +263,15 @@ func TestProjectPersonNilResource(t *testing.T) {
 func TestProjectPersonNilResolver(t *testing.T) {
 	person := newPersonResource(t)
 
-	_, err := ProjectPerson(person, nil)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для nil Resolver, получено: %v", err)
-	}
+	_, err := ProjectPerson(person, profile.Base(), nil)
+	requireCodeInvalid(t, err, "для nil Resolver")
 }
 
 func TestProjectPersonZeroValueResource(t *testing.T) {
 	r := NewInMemoryResolver()
 	var person semantic.Resource // zero-value: ID нулевой
 
-	_, err := ProjectPerson(&person, r)
+	_, err := ProjectPerson(&person, profile.Base(), r)
 	requireCodeInvalid(t, err, "для zero-value Resource")
 }
 
@@ -286,7 +285,7 @@ func TestProjectPersonWrongClass(t *testing.T) {
 	}
 
 	r := NewInMemoryResolver()
-	_, err = ProjectPerson(&event, r)
+	_, err = ProjectPerson(&event, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для Resource без класса E21_Person, получено: %v", err)
 	}
@@ -304,7 +303,7 @@ func TestProjectPersonLiteralInP1(t *testing.T) {
 	}
 
 	r := NewInMemoryResolver()
-	_, err = ProjectPerson(person, r)
+	_, err = ProjectPerson(person, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для Literal вместо ссылки в P1, получено: %v", err)
 	}
@@ -320,7 +319,7 @@ func TestProjectPersonInvalidInternalURI(t *testing.T) {
 	}
 
 	r := NewInMemoryResolver()
-	_, err := ProjectPerson(person, r)
+	_, err := ProjectPerson(person, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для некорректной внутренней URI, получено: %v", err)
 	}
@@ -337,7 +336,7 @@ func TestProjectPersonMissingLinkedResource(t *testing.T) {
 	addP1(t, person, &unregistered)
 
 	r := NewInMemoryResolver()
-	_, err = ProjectPerson(person, r)
+	_, err = ProjectPerson(person, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeNotFound) {
 		t.Fatalf("ожидался CodeNotFound для отсутствующего linked ресурса, получено: %v", err)
 	}
@@ -361,7 +360,7 @@ func TestProjectPersonWrongLinkedClass(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	_, err = ProjectPerson(person, r)
+	_, err = ProjectPerson(person, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для linked ресурса без класса E41, получено: %v", err)
 	}
@@ -389,7 +388,7 @@ func TestProjectPersonURIInsteadOfLiteralInP190(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	_, err = ProjectPerson(person, r)
+	_, err = ProjectPerson(person, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для URI вместо Literal в P190, получено: %v", err)
 	}
@@ -408,7 +407,7 @@ func TestProjectPersonDoesNotModifySource(t *testing.T) {
 	classesBefore := len(person.Classes())
 	propsBefore := len(person.Props(semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")))
 
-	if _, err := ProjectPerson(person, r); err != nil {
+	if _, err := ProjectPerson(person, profile.Base(), r); err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
 
@@ -426,7 +425,7 @@ func TestProjectPersonEmptyNamesNotNil(t *testing.T) {
 	person := newPersonResource(t)
 	r := NewInMemoryResolver()
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
@@ -454,7 +453,7 @@ func TestProjectPersonNilResolvedResource(t *testing.T) {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
 	}
 
-	_, err := ProjectPerson(person, nilResourceResolver{})
+	_, err := ProjectPerson(person, profile.Base(), nilResourceResolver{})
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid при (nil, nil) от Resolver, получено: %v", err)
 	}
@@ -505,7 +504,7 @@ type hasID interface {
 func requireLinkOrderPreserved[T any, R hasID](
 	t *testing.T,
 	source *semantic.Resource,
-	projector func(*semantic.Resource, Resolver) (T, error),
+	projector func(*semantic.Resource, profile.Profile, Resolver) (T, error),
 	predicate semantic.URI,
 	targetClass semantic.URI,
 	refs func(T) []R,
@@ -526,7 +525,9 @@ func requireLinkOrderPreserved[T any, R hasID](
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := projector(source, r)
+	// Профиль базовый: хелперы проверяют поведение проекции ссылок,
+	// а не поведение проверки профиля (DEV-006 §8.2 покрывается отдельно).
+	got, err := projector(source, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("projector вернул ошибку: %v", err)
 	}
@@ -545,7 +546,7 @@ func requireLinkOrderPreserved[T any, R hasID](
 func requireMissingLinkedResource[T any](
 	t *testing.T,
 	source *semantic.Resource,
-	projector func(*semantic.Resource, Resolver) (T, error),
+	projector func(*semantic.Resource, profile.Profile, Resolver) (T, error),
 	predicate semantic.URI,
 	targetClass semantic.URI,
 ) {
@@ -555,7 +556,9 @@ func requireMissingLinkedResource[T any](
 	addLink(t, source, predicate, target)
 
 	r := NewInMemoryResolver()
-	_, err := projector(source, r)
+	// Профиль базовый: хелперы проверяют поведение проекции ссылок,
+	// а не поведение проверки профиля (DEV-006 §8.2 покрывается отдельно).
+	_, err := projector(source, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeNotFound) {
 		t.Fatalf("ожидался CodeNotFound для отсутствующего linked ресурса %s, получено: %v", predicate, err)
 	}
@@ -598,7 +601,7 @@ func TestProjectPersonBirthAndDeathEvents(t *testing.T) {
 				t.Fatalf("Add() вернул ошибку: %v", err)
 			}
 
-			got, err := ProjectPerson(person, r)
+			got, err := ProjectPerson(person, profile.Base(), r)
 			if err != nil {
 				t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 			}
@@ -628,7 +631,7 @@ func TestProjectPersonMissingRelationships(t *testing.T) {
 	person := newPersonResource(t)
 	r := NewInMemoryResolver()
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
@@ -670,7 +673,7 @@ func TestProjectPersonLiteralInsteadOfLink(t *testing.T) {
 			}
 
 			r := NewInMemoryResolver()
-			_, err = ProjectPerson(person, r)
+			_, err = ProjectPerson(person, profile.Base(), r)
 			requireCodeInvalid(t, err, "для Literal вместо ссылки в "+tt.name)
 		})
 	}
@@ -686,7 +689,7 @@ func TestProjectPersonInvalidInternalURIInP152(t *testing.T) {
 	}
 
 	r := NewInMemoryResolver()
-	_, err := ProjectPerson(person, r)
+	_, err := ProjectPerson(person, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для некорректной внутренней URI в P152, получено: %v", err)
 	}
@@ -718,7 +721,7 @@ func TestProjectPersonNilResolvedResourceForRelation(t *testing.T) {
 		t.Fatalf("AddProp() вернул ошибку: %v", err)
 	}
 
-	_, err := ProjectPerson(person, nilResourceResolver{})
+	_, err := ProjectPerson(person, profile.Base(), nilResourceResolver{})
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid при (nil, nil) от Resolver для связи, получено: %v", err)
 	}
@@ -749,7 +752,7 @@ func TestProjectPersonWrongClassInRelation(t *testing.T) {
 				t.Fatalf("Add() вернул ошибку: %v", err)
 			}
 
-			_, err := ProjectPerson(person, r)
+			_, err := ProjectPerson(person, profile.Base(), r)
 			requireCodeInvalid(t, err, "для linked ресурса без ожидаемого класса в "+tt.name)
 		})
 	}
@@ -774,7 +777,7 @@ func TestProjectPersonDoesNotModifySourceWithRelationships(t *testing.T) {
 	p98Before := len(person.Props(uriPropWasBorn))
 	p152Before := len(person.Props(uriPropHasParent))
 
-	if _, err := ProjectPerson(person, r); err != nil {
+	if _, err := ProjectPerson(person, profile.Base(), r); err != nil {
 		t.Fatalf("ProjectPerson() вернул ошибку: %v", err)
 	}
 
@@ -809,7 +812,7 @@ func TestProjectPersonMultipleValuesInSingleEventField(t *testing.T) {
 			t.Fatalf("Add() вернул ошибку: %v", err)
 		}
 
-		_, err := ProjectPerson(person, r)
+		_, err := ProjectPerson(person, profile.Base(), r)
 		if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 			t.Fatalf("ожидался CodeInvalid для нескольких значений P98i, получено: %v", err)
 		}
@@ -831,7 +834,7 @@ func TestProjectPersonMultipleValuesInSingleEventField(t *testing.T) {
 			t.Fatalf("Add() вернул ошибку: %v", err)
 		}
 
-		_, err := ProjectPerson(person, r)
+		_, err := ProjectPerson(person, profile.Base(), r)
 		if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 			t.Fatalf("ожидался CodeInvalid для нескольких значений P100i, получено: %v", err)
 		}
@@ -866,7 +869,7 @@ func TestProjectPersonUnknownPropertiesDoNotBlockProjection(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectPerson(person, r)
+	got, err := ProjectPerson(person, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectPerson() не должен падать из-за неизвестных свойств: %v", err)
 	}

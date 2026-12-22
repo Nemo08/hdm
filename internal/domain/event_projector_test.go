@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Nemo08/hdm/internal/domain/domainerrors"
+	"github.com/Nemo08/hdm/internal/domain/profile"
 	"github.com/Nemo08/hdm/internal/domain/semantic"
 )
 
@@ -59,7 +60,7 @@ func TestProjectEventAllProperties(t *testing.T) {
 		}
 	}
 
-	got, err := ProjectEvent(event, r)
+	got, err := ProjectEvent(event, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 	}
@@ -105,7 +106,7 @@ func TestProjectEventMultipleTypesPreserveOrder(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectEvent(event, r)
+	got, err := ProjectEvent(event, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 	}
@@ -130,7 +131,7 @@ func TestProjectEventMissingProperties(t *testing.T) {
 	event := newEventResource(t)
 	r := NewInMemoryResolver()
 
-	got, err := ProjectEvent(event, r)
+	got, err := ProjectEvent(event, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 	}
@@ -188,7 +189,7 @@ func TestProjectEventTimeSpanQualifications(t *testing.T) {
 				t.Fatalf("Add() вернул ошибку: %v", err)
 			}
 
-			got, err := ProjectEvent(event, r)
+			got, err := ProjectEvent(event, profile.Base(), r)
 			if err != nil {
 				t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 			}
@@ -220,7 +221,7 @@ func TestProjectEventTimeSpanMultipleQualificationsUsesFirst(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectEvent(event, r)
+	got, err := ProjectEvent(event, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 	}
@@ -252,7 +253,7 @@ func TestProjectEventTimeSpanNonLiteralQualification(t *testing.T) {
 				t.Fatalf("Add() вернул ошибку: %v", err)
 			}
 
-			_, err := ProjectEvent(event, r)
+			_, err := ProjectEvent(event, profile.Base(), r)
 			if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 				t.Fatalf("ожидался CodeInvalid для не-Literal значения %s, получено: %v", prop, err)
 			}
@@ -267,7 +268,7 @@ func TestProjectEventLiteralInsteadOfRef(t *testing.T) {
 			addStringProp(t, event, prop, "вместо ссылки")
 
 			r := NewInMemoryResolver()
-			_, err := ProjectEvent(event, r)
+			_, err := ProjectEvent(event, profile.Base(), r)
 			if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 				t.Fatalf("ожидался CodeInvalid для Literal вместо ссылки в %s, получено: %v", prop, err)
 			}
@@ -285,7 +286,7 @@ func TestProjectEventInvalidInternalRef(t *testing.T) {
 			}
 
 			r := NewInMemoryResolver()
-			_, err := ProjectEvent(event, r)
+			_, err := ProjectEvent(event, profile.Base(), r)
 			if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 				t.Fatalf("ожидался CodeInvalid для некорректной внутренней URI в %s, получено: %v", prop, err)
 			}
@@ -319,7 +320,7 @@ func TestProjectEventNilResolvedResource(t *testing.T) {
 				t.Fatalf("AddProp() вернул ошибку: %v", err)
 			}
 
-			_, err := ProjectEvent(event, nilResourceResolver{})
+			_, err := ProjectEvent(event, profile.Base(), nilResourceResolver{})
 			if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 				t.Fatalf("ожидался CodeInvalid при (nil, nil) от Resolver для %s, получено: %v", prop, err)
 			}
@@ -350,7 +351,7 @@ func TestProjectEventWrongLinkedClass(t *testing.T) {
 				t.Fatalf("Add() вернул ошибку: %v", err)
 			}
 
-			_, err := ProjectEvent(event, r)
+			_, err := ProjectEvent(event, profile.Base(), r)
 			if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 				t.Fatalf("ожидался CodeInvalid для linked ресурса без ожидаемого класса в %s, получено: %v", tt.prop, err)
 			}
@@ -377,7 +378,7 @@ func TestProjectEventMultipleTimeSpanValues(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	_, err := ProjectEvent(event, r)
+	_, err := ProjectEvent(event, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для нескольких значений P4, получено: %v", err)
 	}
@@ -386,7 +387,7 @@ func TestProjectEventMultipleTimeSpanValues(t *testing.T) {
 func TestProjectEventNilResource(t *testing.T) {
 	r := NewInMemoryResolver()
 
-	_, err := ProjectEvent(nil, r)
+	_, err := ProjectEvent(nil, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для nil Resource, получено: %v", err)
 	}
@@ -395,17 +396,15 @@ func TestProjectEventNilResource(t *testing.T) {
 func TestProjectEventNilResolver(t *testing.T) {
 	event := newEventResource(t)
 
-	_, err := ProjectEvent(event, nil)
-	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
-		t.Fatalf("ожидался CodeInvalid для nil Resolver, получено: %v", err)
-	}
+	_, err := ProjectEvent(event, profile.Base(), nil)
+	requireCodeInvalid(t, err, "для nil Resolver")
 }
 
 func TestProjectEventZeroValueResource(t *testing.T) {
 	r := NewInMemoryResolver()
 	var event semantic.Resource // zero-value: ID нулевой
 
-	_, err := ProjectEvent(&event, r)
+	_, err := ProjectEvent(&event, profile.Base(), r)
 	requireCodeInvalid(t, err, "для zero-value Resource")
 }
 
@@ -413,7 +412,7 @@ func TestProjectEventWrongClass(t *testing.T) {
 	person := newClassResource(t, semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Person"))
 
 	r := NewInMemoryResolver()
-	_, err := ProjectEvent(person, r)
+	_, err := ProjectEvent(person, profile.Base(), r)
 	if !domainerrors.IsCode(err, domainerrors.CodeInvalid) {
 		t.Fatalf("ожидался CodeInvalid для Resource без класса E5_Event, получено: %v", err)
 	}
@@ -442,7 +441,7 @@ func TestProjectEventDoesNotModifySource(t *testing.T) {
 	tsP79Before := len(tsRes.Props(uriPropBeginningIsQualifiedBy))
 	tsP80Before := len(tsRes.Props(uriPropEndIsQualifiedBy))
 
-	if _, err := ProjectEvent(event, r); err != nil {
+	if _, err := ProjectEvent(event, profile.Base(), r); err != nil {
 		t.Fatalf("ProjectEvent() вернул ошибку: %v", err)
 	}
 
@@ -491,7 +490,7 @@ func TestProjectEventUnknownPropertiesDoNotBlockProjection(t *testing.T) {
 		t.Fatalf("Add() вернул ошибку: %v", err)
 	}
 
-	got, err := ProjectEvent(event, r)
+	got, err := ProjectEvent(event, profile.Base(), r)
 	if err != nil {
 		t.Fatalf("ProjectEvent() не должен падать из-за неизвестных свойств: %v", err)
 	}
