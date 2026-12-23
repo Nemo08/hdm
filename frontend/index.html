@@ -1,0 +1,80 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family History GIS &amp; Graph Pro</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body>
+  <div id="main-area">
+    <div id="top-bar">
+      <button class="brand-toggle" id="layers-toggle" type="button" title="Слои" aria-expanded="true" aria-label="Показать/скрыть слои">
+        <span class="app-logo">F</span>
+        <span class="app-title-wrap">
+          <span class="app-name">Family History</span>
+          <span class="app-sub">GIS &amp; Graph Pro</span>
+        </span>
+      </button>
+
+      <div id="view-switcher" class="glass-pill">
+        <button class="view-btn active" data-view="graph" type="button" aria-pressed="true">Граф</button>
+        <button class="view-btn" data-view="map" type="button" aria-pressed="false">Карта</button>
+      </div>
+
+      <div id="global-search-wrapper">
+        <span id="search-icon">⌕</span>
+        <input type="text" id="global-search" placeholder="Поиск людей, событий, мест…" aria-label="Глобальный поиск" />
+        <div id="search-results" role="listbox" aria-label="Результаты поиска"></div>
+      </div>
+
+      <span class="top-spacer"></span>
+
+      <button class="icon-pill-btn active" id="info-toggle" type="button" aria-expanded="true" aria-pressed="true">Инфо</button>
+    </div>
+
+    <aside id="layers-sidebar" class="floating-panel" aria-label="Слои">
+      <div class="panel-head">
+        <div class="panel-title">Слои проекта</div>
+        <div class="search-wrap">
+          <span class="icon">⌕</span>
+          <input type="text" class="search-input" id="layer-search" placeholder="Фильтр по слоям…" aria-label="Фильтр по слоям" />
+        </div>
+      </div>
+      <div class="layer-tree" id="layer-tree"></div>
+    </aside>
+
+    <div id="canvas-container"><canvas id="canvas"></canvas></div>
+    <div id="map-container">
+      <div class="map-fallback" id="map-fallback" style="display:none">Карта недоступна: не загрузился Leaflet (проверьте доступ к CDN/сети).</div>
+    </div>
+
+    <aside id="info-sidebar" class="floating-panel" aria-label="Информация">
+      <div class="panel-title">Информация</div>
+      <div id="info-content">
+        <div class="empty-state">
+          <div class="empty-icon">◎</div>
+          Кликните на элемент<br />для просмотра деталей
+        </div>
+      </div>
+    </aside>
+
+    <div id="timeline-panel">
+      <div id="year-display">1950</div>
+
+      <div id="track-wrapper">
+        <div id="track-bg"></div>
+      </div>
+    </div>
+
+    <div id="global-cursor"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="data-adapter.js?v=1"></script>
+  <script src="app.config.js?v=1"></script>
+  <script src="app.registry.js?v=3"></script>
+  <script src="app.js?v=19"></script>
+</body>
+</html>
