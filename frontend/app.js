@@ -250,10 +250,7 @@ function initMap() {
 
 function getGeoEventsForTime(adapter, currentYear) {
   const mapData = adapter.getMapData();
-  const graphData = adapter.getGraphData();
-  const locById = new Map(mapData.locations.map(l => [l.id, l]));
-  return graphData.familyEvents
-    .filter(e => e.type === 'event' && e.locId)
+  return mapData.geoEvents
     .filter(e => {
       const start = e.startYear ?? e.start ?? e.year;
       const end = e.endYear ?? e.end ?? e.year;
@@ -261,20 +258,7 @@ function getGeoEventsForTime(adapter, currentYear) {
       if (end !== start) return currentYear >= start && currentYear <= end;
       return Math.abs((e.year ?? start) - currentYear) <= 3;
     })
-    .map(e => {
-      const loc = locById.get(e.locId) || adapter.getObjectById(e.locId);
-      if (!loc) return null;
-      const person = adapter.getObjectById(e.personId);
-      const start = e.startYear ?? e.start ?? e.year;
-      const end = e.endYear ?? e.end ?? e.year;
-      return {
-        type: 'geo', kind: 'event',
-        id: e.id || ('event:' + e.personId + ':' + start + ':' + e.label),
-        personId: e.personId, year: e.year ?? start, startYear: start, endYear: end,
-        label: e.label, desc: e.desc, locId: e.locId, lat: loc.lat, lng: loc.lng, locName: loc.name,
-        personName: person ? person.name : ''
-      };
-    })
+    .map(e => adapter.toGeoEventView(e))
     .filter(Boolean);
 }
 

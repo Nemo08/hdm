@@ -154,7 +154,7 @@ TypeRegistry.register('historical', {
   },
   searchIndex(data) {
     return data.getGraphData().historicalEvents.map(h => ({
-      type: 'historical', label: h.label, desc: h.desc, start: h.start, end: h.end,
+      type: 'historical', id: h.id, label: h.label, desc: h.desc, start: h.start, end: h.end,
       title: h.label, subtitle: h.start + (h.end !== h.start ? '–' + h.end : ''), color: '#e8b86d'
     }));
   }
@@ -180,27 +180,21 @@ TypeRegistry.register('geo', {
       + '</div><span class="info-tag" style="background:rgba(76,212,149,0.16);color:#4cd495">Локация</span></div>';
   },
   searchIndex(data) {
-    const locItems = data.getMapData().locations.map(loc => ({
+    const mapData = data.getMapData();
+    const locItems = mapData.locations.map(loc => ({
       type: 'geo', kind: 'location', id: loc.id, name: loc.name, lat: loc.lat, lng: loc.lng,
       title: loc.name, subtitle: loc.lat.toFixed(2) + '°N, ' + loc.lng.toFixed(2) + '°E', color: '#4cd495'
     }));
-    const locById = new Map(data.getMapData().locations.map(l => [l.id, l]));
-    const eventItems = data.getGraphData().familyEvents.filter(e => e.type === 'event' && e.locId).map(e => {
-      const loc = locById.get(e.locId);
-      if (!loc) return null;
-      const person = data.getGraphData().people.find(p => p.id === e.personId);
-      const start = e.startYear ?? e.start ?? e.year;
-      const end = e.endYear ?? e.end ?? e.year;
-      return {
-        type: 'geo', kind: 'event',
-        id: e.id || ('event:' + e.personId + ':' + start + ':' + e.label),
-        locId: e.locId, personId: e.personId, year: e.year ?? start, startYear: start, endYear: end,
-        label: e.label, desc: e.desc, lat: loc.lat, lng: loc.lng, locName: loc.name,
-        personName: person ? person.name : '',
-        title: e.label || 'Событие',
-        subtitle: (start === end ? String(start) : (start + '–' + end)) + ' · ' + loc.name + (person ? ' · ' + person.name : ''),
+    const eventItems = mapData.geoEvents.map(e => {
+      const view = data.toGeoEventView(e);
+      if (!view) return null;
+      const start = view.startYear ?? view.year;
+      const end = view.endYear ?? view.year;
+      return Object.assign({}, view, {
+        title: view.label || 'Событие',
+        subtitle: (start === end ? String(start) : (start + '–' + end)) + ' · ' + view.locName + (view.personName ? ' · ' + view.personName : ''),
         color: '#e8b86d'
-      };
+      });
     }).filter(Boolean);
     return locItems.concat(eventItems);
   }

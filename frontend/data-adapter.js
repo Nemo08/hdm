@@ -7,6 +7,7 @@
  * - getMapData()   -> { locations, geoEvents }
  * - getObjectById(id) -> canonical object | null
  * - getObjectKind(id) -> string | null
+ * - toGeoEventView(event) -> derived geo-event view | null (canonical event id preserved)
  * - rebuildIndex() -> void
  *
  * Notes:
@@ -110,6 +111,23 @@
       return {
         locations: Stores.geo.locations,
         geoEvents: Stores.family.events.filter(e => e.type === 'event' && e.locId)
+      };
+    },
+    // Builds a derived geo view for a canonical event (keeps canonical event id).
+    toGeoEventView(e) {
+      if (!e) return null;
+      const loc = this.getObjectById(e.locId);
+      if (!loc) return null;
+      const person = e.personId != null ? this.getObjectById(e.personId) : null;
+      const start = e.startYear ?? e.start ?? e.year;
+      const end = e.endYear ?? e.end ?? e.year;
+      return {
+        type: 'geo', kind: 'event',
+        id: e.id || ('event:' + e.personId + ':' + start + ':' + e.label),
+        personId: e.personId, year: e.year ?? start, startYear: start, endYear: end,
+        label: e.label, desc: e.desc, locId: e.locId,
+        lat: loc.lat, lng: loc.lng, locName: loc.name,
+        personName: person ? person.name : ''
       };
     },
     rebuildIndex() { _idIndex = indexById(); }
