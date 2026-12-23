@@ -68,14 +68,14 @@ function getActiveDatasets() {
   return Object.values(state.datasets).filter(ds => ds.loaded);
 }
 
-// Stores are provided by data-adapter.js (single source of truth).
+// Data is provided by HDMDataAdapter (data-adapter.js) — single source of truth.
 // HDMDataAdapter.loadDemo(CFG) must be called before datasets are created.
 
 function rebuildSearchIndex() {
   state.allItems = [];
   Object.keys(TypeRegistry.searchIndexes).forEach(typeId => {
     const indexer = TypeRegistry.searchIndexes[typeId];
-    if (indexer) state.allItems.push(...indexer(Stores));
+    if (indexer) state.allItems.push(...indexer(HDMDataAdapter));
   });
 }
 
@@ -139,7 +139,7 @@ function zoomAroundCursor(factor) {
 
 function navigateToItem(type, id, year, label) {
   if (type === 'person') {
-    const p = HDMDataAdapter.getObjectById(id) || Stores.family.people.find(pp => String(pp.id) === String(id));
+    const p = HDMDataAdapter.getObjectById(id);
     if (p) {
       if (state.view !== 'graph') setView('graph');
       if (p.birth != null) centerOnYear(p.birth);
@@ -147,7 +147,8 @@ function navigateToItem(type, id, year, label) {
       selectObject('person', p.id, { type: 'person', id: p.id });
     }
   } else if (type === 'event') {
-    const e = HDMDataAdapter.getObjectById(id) || Stores.family.events.find(ev =>
+    const byId = HDMDataAdapter.getObjectById(id);
+    const e = (byId && byId.type === 'event' ? byId : null) || HDMDataAdapter.getGraphData().familyEvents.find(ev =>
       ev.type === 'event' && (String(ev.personId) === String(id) || ev.label === label) && (!year || ev.year === year)
     );
     if (e) {
@@ -157,7 +158,7 @@ function navigateToItem(type, id, year, label) {
       selectObject('event', e.id, { type: 'event', id: e.id, personId: e.personId, year: e.year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId });
     }
   } else if (type === 'historical') {
-    const h = HDMDataAdapter.getObjectById(id) || Stores.world.historicalEvents.find(hh => String(hh.id) === String(id) || hh.label === label);
+    const h = HDMDataAdapter.getObjectById(id);
     if (h) {
       if (state.view !== 'graph') setView('graph');
       if (h.start != null) centerOnYear(h.start);
@@ -166,7 +167,7 @@ function navigateToItem(type, id, year, label) {
     }
   } else if (type === 'geo') {
     // Canonical event id or legacy geo-event key
-    const eventById = (!String(id).startsWith('loc')) ? (HDMDataAdapter.getObjectById(id) || Stores.family.events.find(e => String(e.id) === String(id))) : null;
+    const eventById = (!String(id).startsWith('loc')) ? HDMDataAdapter.getObjectById(id) : null;
     if (String(id).startsWith('geo-event:') || (eventById && eventById.type === 'event')) {
       let ev = null;
       if (String(id).startsWith('geo-event:')) {
@@ -174,18 +175,18 @@ function navigateToItem(type, id, year, label) {
         const personId = Number(parts[1]);
         const evYear = Number(parts[2]);
         const evLabel = parts.slice(3).join(':');
-        ev = Stores.family.events.find(e => e.type === 'event' && e.personId === personId && e.year === evYear && e.label === evLabel);
+        ev = HDMDataAdapter.getGraphData().familyEvents.find(e => e.type === 'event' && e.personId === personId && e.year === evYear && e.label === evLabel);
       } else {
         ev = eventById;
       }
-      const loc = ev ? Stores.geo.locations.find(l => l.id === ev.locId) : null;
+      const loc = ev ? HDMDataAdapter.getObjectById(ev.locId) : null;
       if (ev && loc) {
         if (state.view !== 'map') setView('map');
         if (!map) { try { initMap(); } catch (e) {} }
         const yearVal = ev.year ?? ev.startYear ?? ev.start ?? null;
         if (yearVal != null) centerOnYear(yearVal);
         if (map && loc.lat != null && loc.lng != null) map.setView([loc.lat, loc.lng], 11);
-        const person = Stores.family.people.find(p => String(p.id) === String(ev.personId));
+        const person = HDMDataAdapter.getObjectById(ev.personId);
         selectObject('geo', ev.id, {
           type: 'geo', kind: 'event', id: ev.id || String(id),
           personId: ev.personId, year: ev.year, startYear: ev.startYear ?? ev.start ?? ev.year, endYear: ev.endYear ?? ev.end ?? ev.year,
@@ -196,7 +197,7 @@ function navigateToItem(type, id, year, label) {
       }
       return;
     }
-    const loc = HDMDataAdapter.getObjectById(id) || Stores.geo.locations.find(l => String(l.id) === String(id) || l.name === id || l.name === label);
+    const loc = HDMDataAdapter.getObjectById(id) || HDMDataAdapter.getMapData().locations.find(l => String(l.id) === String(id) || l.name === id || l.name === label);
     if (loc) {
       if (state.view !== 'map') setView('map');
       if (!map) { try { initMap(); } catch (e) {} }
@@ -247,9 +248,11 @@ function initMap() {
   renderGeoMarkers();
 }
 
-function getGeoEventsForTime(stores, currentYear) {
-  const locById = new Map(stores.geo.locations.map(l => [l.id, l]));
-  return stores.family.events
+function getGeoEventsForTime(adapter, currentYear) {
+  const mapData = adapter.getMapData();
+  const graphData = adapter.getGraphData();
+  const locById = new Map(mapData.locations.map(l => [l.id, l]));
+  return graphData.familyEvents
     .filter(e => e.type === 'event' && e.locId)
     .filter(e => {
       const start = e.startYear ?? e.start ?? e.year;
@@ -259,9 +262,9 @@ function getGeoEventsForTime(stores, currentYear) {
       return Math.abs((e.year ?? start) - currentYear) <= 3;
     })
     .map(e => {
-      const loc = locById.get(e.locId);
+      const loc = locById.get(e.locId) || adapter.getObjectById(e.locId);
       if (!loc) return null;
-      const person = stores.family.people.find(p => p.id === e.personId);
+      const person = adapter.getObjectById(e.personId);
       const start = e.startYear ?? e.start ?? e.year;
       const end = e.endYear ?? e.end ?? e.year;
       return {
@@ -281,11 +284,12 @@ function renderGeoMarkers() {
   if (!state.datasets.geo || !isLayerVisible('geo', 'geo')) return;
 
   const currentYear = getCurrentYearFromOffset();
-  const geoEvents = getGeoEventsForTime(Stores, currentYear);
+  const geoEvents = getGeoEventsForTime(HDMDataAdapter, currentYear);
   const activeLocIds = new Set(geoEvents.map(e => e.locId));
+  const locations = HDMDataAdapter.getMapData().locations;
 
   // Show base location only when it has a geo-event in the current time window (or is selected)
-  Stores.geo.locations.forEach(loc => {
+  locations.forEach(loc => {
     if (loc.lat == null || loc.lng == null) return;
     const isSel = state.selectedItem && state.selectedItem.type === 'geo' && state.selectedItem.kind !== 'event' && state.selectedItem.id === loc.id;
     const active = activeLocIds.has(loc.id);
@@ -346,7 +350,7 @@ function resizeCanvas() {
     centerOnYear(1950);
     state.initializedX = true;
   }
-  const h = (Stores.family.people.length || 8) * CFG.laneHeight;
+  const h = (HDMDataAdapter.getGraphData().people.length || 8) * CFG.laneHeight;
   state.offsetY = (canvas.height - h) / 2 - 10;
   renderAll();
 }
@@ -386,13 +390,14 @@ function renderGraph() {
 
   // historical zones
   if (TypeRegistry.renderers.historical && state.datasets.world) {
-    TypeRegistry.renderers.historical(ctx, t, state, Stores, state.datasets.world);
+    TypeRegistry.renderers.historical(ctx, t, state, HDMDataAdapter, state.datasets.world);
   }
 
   // connection lines
   if (isLayerVisible('family', 'connection')) {
-    Stores.family.events.filter(e => e.type === 'birth').forEach(e => {
-      const child = Stores.family.people.find(p => p.id === e.childId);
+    const graphData = HDMDataAdapter.getGraphData();
+    graphData.familyEvents.filter(e => e.type === 'birth').forEach(e => {
+      const child = graphData.people.find(p => p.id === e.childId);
       if (!child) return;
       const bx = t.x2s(e.year);
       const cy = t.y2s(e.childLane);
@@ -411,12 +416,12 @@ function renderGraph() {
 
   // people
   if (TypeRegistry.renderers.person && state.datasets.family) {
-    TypeRegistry.renderers.person(ctx, t, state, Stores, state.datasets.family);
+    TypeRegistry.renderers.person(ctx, t, state, HDMDataAdapter, state.datasets.family);
   }
 
   // events
   if (TypeRegistry.renderers.event && state.datasets.family) {
-    TypeRegistry.renderers.event(ctx, t, state, Stores, state.datasets.family);
+    TypeRegistry.renderers.event(ctx, t, state, HDMDataAdapter, state.datasets.family);
   }
 
   // name labels (keep out of panels; hide when bar is offscreen)
@@ -443,8 +448,9 @@ function renderGraph() {
     ctx.font = '600 11.5px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#e7edf5';
-    Stores.family.people.forEach(p => {
-      const le = Stores.family.events.find(e => e.type === 'life' && e.personId === p.id);
+    const graphData = HDMDataAdapter.getGraphData();
+    graphData.people.forEach(p => {
+      const le = graphData.familyEvents.find(e => e.type === 'life' && e.personId === p.id);
       if (!le) return;
       const y = t.y2s(le.lane);
       const x1 = t.x2s(le.start);
@@ -552,7 +558,7 @@ function hitTestGraph(mx, my) {
   for (const typeId of ['event', 'person', 'historical']) {
     for (const ds of getActiveDatasets()) {
       const tester = TypeRegistry.hitTests[typeId];
-      const hit = tester ? tester(mx, my, t, state, Stores, ds) : null;
+      const hit = tester ? tester(mx, my, t, state, HDMDataAdapter, ds) : null;
       if (hit) return hit;
     }
   }
@@ -595,7 +601,7 @@ function updateInfo(item) {
     return;
   }
   const cardGen = TypeRegistry.getInfoCard(item.type);
-  c.innerHTML = cardGen ? cardGen(item, state, Stores) : '<div class="empty-state">Нет информации</div>';
+  c.innerHTML = cardGen ? cardGen(item, state, HDMDataAdapter) : '<div class="empty-state">Нет информации</div>';
 }
 
 function isSameItem(a, b) {
@@ -724,7 +730,7 @@ function initApp() {
     let year = null;
     if (hit.type === 'event') year = hit.year;
     else if (hit.type === 'person') {
-      const p = HDMDataAdapter.getObjectById(hit.id) || Stores.family.people.find(pp => String(pp.id) === String(hit.id));
+      const p = HDMDataAdapter.getObjectById(hit.id);
       if (p) year = p.birth;
     } else if (hit.type === 'historical') year = hit.start;
     if (year == null) return;

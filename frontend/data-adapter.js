@@ -1,13 +1,18 @@
 ﻿/**
  * HDM data boundary (P0).
  *
- * Contract (UI reads through adapter, not from demo constants directly):
+ * Public adapter contract (UI must use only this):
+ * - loadDemo(cfg) -> void                      // demo-only bootstrap; HDM adapter would load/fetch differently
  * - getGraphData() -> { people, familyEvents, historicalEvents }
- * - getMapData()   -> { locations, geoEvents } (views over the SAME objects)
- * - getObjectById(id) -> canonical object or null
+ * - getMapData()   -> { locations, geoEvents }
+ * - getObjectById(id) -> canonical object | null
+ * - getObjectKind(id) -> string | null
+ * - rebuildIndex() -> void
  *
- * All returned objects that represent the same domain entity share the same `id`.
- * Demo adapter can be replaced by an HDM adapter implementing the same contract.
+ * Notes:
+ * - getGraphData()/getMapData() return views over the SAME canonical object set (shared IDs).
+ * - geoEvents is a derived view (family events with locId) and keeps canonical event id.
+ * - Demo adapter can be replaced by an HDM adapter implementing the same contract.
  */
 (function (global) {
   'use strict';
@@ -85,7 +90,6 @@
       loadGeoData();
       _idIndex = indexById();
     },
-    getStores() { return Stores; },
     getObjectById(id) {
       if (id == null) return null;
       const hit = _idIndex.get(String(id));
@@ -111,6 +115,5 @@
     rebuildIndex() { _idIndex = indexById(); }
   };
 
-  global.Stores = Stores;
   global.HDMDataAdapter = HDMDataAdapter;
 })(window);
