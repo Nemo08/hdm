@@ -3,6 +3,7 @@ package gedcom
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Nemo08/hdm/internal/diagnostics"
 )
@@ -42,6 +43,7 @@ const (
 
 // maxXRefIDLen — предел длины идентификатора XREF: §2.3 требует максимум
 // 22 символа вместе с обрамляющими знаками '@', то есть 20 символов внутри.
+// Символы — кодовые точки Unicode, а не байты UTF-8.
 const maxXRefIDLen = 20
 
 // buildDocument строит Document из декодированных строк передачи и
@@ -398,8 +400,9 @@ func (b *treeBuilder) parseValuePointer(pl *parsedLine, number int) {
 // digit (alpha включает '_'; класс согласован с bootstrap-эвристикой
 // decode.go — isAlphaOrDigit); остальные символы — из множества pointer_char
 // (non_at): символ '@' внутри идентификатора недопустим; длина
-// идентификатора — не более maxXRefIDLen (20) символов (§2.3: максимум
-// 22 символа вместе с обрамляющими '@'). Корректный идентификатор
+// идентификатора — не более maxXRefIDLen (20) символов, считанных в
+// кодовых точках Unicode (§2.3: максимум 22 символа вместе с
+// обрамляющими '@'). Корректный идентификатор
 // сохраняется как есть (§4.5); некорректный — ошибка категории 1, маркер
 // и сохранение как есть (§2.6: «XREF_ID с некорректными символами»;
 // ссылка не разрешается, но данные не теряются). Разрешение — зона
@@ -413,7 +416,7 @@ func (b *treeBuilder) setNodeXRef(pl *parsedLine, identifier string, number int,
 		b.addError(diagnostics.CategorySyntax, "некорректный первый символ XREF_ID "+where, number)
 	case strings.ContainsRune(identifier, '@'):
 		b.addError(diagnostics.CategorySyntax, "XREF_ID содержит '@' "+where, number)
-	case len(identifier) > maxXRefIDLen:
+	case utf8.RuneCountInString(identifier) > maxXRefIDLen:
 		b.addError(diagnostics.CategorySyntax,
 			"превышена максимальная длина XREF_ID (максимум 20 символов, §2.3) "+where, number)
 	default:

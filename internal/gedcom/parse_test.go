@@ -469,13 +469,18 @@ func TestBuildDocumentInvalidXRef(t *testing.T) {
 
 // TestBuildDocumentXRefLengthLimit — предел длины XREF_ID (§2.3: максимум
 // 22 символа вместе с обрамляющими '@', то есть 20 символов внутри).
-// Превышение предела — ошибка категории 1, маркер «invalid xref»,
-// идентификатор сохраняется как есть; такая ссылка не должна считаться
-// валидной для XRefIndex (S1.1.b). Проверка применяется в обоих
-// контекстах: XREF заголовка записи и pointer в значении.
+// Длина считается в кодовых точках Unicode, а не в байтах: многобайтный
+// идентификатор (первый символ — ASCII по isAlphaOrDigit, далее 'И',
+// U+0418) не должен превышать предел преждевременно. Превышение предела —
+// ошибка категории 1, маркер «invalid xref», идентификатор сохраняется как
+// есть; такая ссылка не должна считаться валидной для XRefIndex (S1.1.b).
+// Проверка применяется в обоих контекстах: XREF заголовка записи и
+// pointer в значении.
 func TestBuildDocumentXRefLengthLimit(t *testing.T) {
 	id20 := strings.Repeat("A", 20)
 	id21 := strings.Repeat("A", 21)
+	id20u := "A" + strings.Repeat("И", 19) // 20 символов, 39 байт UTF-8.
+	id21u := "A" + strings.Repeat("И", 20) // 21 символ, 41 байт UTF-8.
 	tests := []struct {
 		name    string
 		input   string
@@ -488,6 +493,10 @@ func TestBuildDocumentXRefLengthLimit(t *testing.T) {
 		{"XREF заголовка в 21 символ — ошибка", "0 @" + id21 + "@ INDI\n", false, false, id21, ""},
 		{"pointer в 20 символов — допустим", "0 INDI\n1 FAMC @" + id20 + "@\n", true, true, id20, "@" + id20 + "@"},
 		{"pointer в 21 символ — ошибка", "0 INDI\n1 FAMC @" + id21 + "@\n", true, false, id21, "@" + id21 + "@"},
+		{"XREF заголовка из 20 многобайтных символов — допустим", "0 @" + id20u + "@ INDI\n", false, true, id20u, ""},
+		{"XREF заголовка из 21 многобайтного символа — ошибка", "0 @" + id21u + "@ INDI\n", false, false, id21u, ""},
+		{"pointer из 20 многобайтных символов — допустим", "0 INDI\n1 FAMC @" + id20u + "@\n", true, true, id20u, "@" + id20u + "@"},
+		{"pointer из 21 многобайтного символа — ошибка", "0 INDI\n1 FAMC @" + id21u + "@\n", true, false, id21u, "@" + id21u + "@"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
