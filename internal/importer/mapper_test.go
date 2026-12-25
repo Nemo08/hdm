@@ -28,13 +28,15 @@ const (
 )
 
 // URI проекции событий BIRT/DEAT (спецификация §5.4.1); дублируются
-// намеренно по той же причине, что и uriClassPerson.
+// намеренно по той же причине, что и uriClassPerson. Точные канонические
+// строки P98/P100 независимо утверждаются TestEventPropertyURIsCanonical
+// (hard-coded литералы официальной декларации CIDOC CRM 7.1.3).
 const (
 	uriClassEvent          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event")
 	uriClassBirth          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth")
 	uriClassDeath          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death")
-	uriPropBroughtIntoLife = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98_brought_into_life_was_born")
-	uriPropWasDeathOf      = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100_was_death_of_died_in")
+	uriPropBroughtIntoLife = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98_brought_into_life")
+	uriPropWasDeathOf      = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100_was_death_of")
 	uriPropWasBorn         = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98i_was_born")
 	uriPropDiedIn          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100i_died_in")
 )
@@ -1185,6 +1187,73 @@ func TestMapDeathCreatesDeathEvent(t *testing.T) {
 	person := result.Resources[result.Links[0].ResourceID]
 	if terms := person.Props(uriPropWasBorn); len(terms) != 0 {
 		t.Errorf("у Person без BIRT не ожидается P98i, получено %d значений", len(terms))
+	}
+}
+
+// TestEventPropertyURIsCanonical — точные канонические строки URI
+// свойств P98/P100 и обратных P98i/P100i по официальной декларации
+// CIDOC CRM 7.1.3
+// (https://cidoc-crm.org/html/cidoc_crm_v7.1.3.html).
+// Литералы здесь заданы намеренно независимо от зеркальных констант:
+// если mapper.go и mapper_test.go совпадут в ошибке, остальные тесты
+// этого не заметят — сравнение с официальными строками выявит расхождение.
+func TestEventPropertyURIsCanonical(t *testing.T) {
+	const (
+		canonicalP98   = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98_brought_into_life")
+		canonicalP100  = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100_was_death_of")
+		canonicalP98i  = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98i_was_born")
+		canonicalP100i = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100i_died_in")
+	)
+
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				eventNode("BIRT"),
+				eventNode("DEAT"),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 3 {
+		t.Fatalf("ожидалось 3 ресурса (Person + Birth + Death), получено %d", len(result.Resources))
+	}
+
+	births := resourcesWithClass(result.Resources, uriClassBirth)
+	if len(births) != 1 {
+		t.Fatalf("ожидался 1 ресурс с классом E67 Birth, получено %d", len(births))
+	}
+	deaths := resourcesWithClass(result.Resources, uriClassDeath)
+	if len(deaths) != 1 {
+		t.Fatalf("ожидался 1 ресурс с классом E69 Death, получено %d", len(deaths))
+	}
+
+	birth := result.Resources[births[0]]
+	death := result.Resources[deaths[0]]
+	if got := birth.Props(canonicalP98); len(got) != 1 {
+		t.Errorf("ресурс события E67 Birth: ожидалось ровно 1 значение канонического P98_brought_into_life, получено %d", len(got))
+	}
+	if got := death.Props(canonicalP100); len(got) != 1 {
+		t.Errorf("ресурс события E69 Death: ожидалось ровно 1 значение канонического P100_was_death_of, получено %d", len(got))
+	}
+
+	person := result.Resources[result.Links[0].ResourceID]
+	p98i := person.Props(canonicalP98i)
+	if len(p98i) != 1 {
+		t.Fatalf("ожидалось 1 значение канонического P98i_was_born на Person, получено %d", len(p98i))
+	}
+	if ref, ok := p98i[0].(semantic.URI); !ok || ref != semantic.NewURIRef(births[0]) {
+		t.Errorf("значение канонического P98i_was_born не является ссылкой на событие рождения: %v (%T)", p98i[0], p98i[0])
+	}
+	p100i := person.Props(canonicalP100i)
+	if len(p100i) != 1 {
+		t.Fatalf("ожидалось 1 значение канонического P100i_died_in на Person, получено %d", len(p100i))
+	}
+	if ref, ok := p100i[0].(semantic.URI); !ok || ref != semantic.NewURIRef(deaths[0]) {
+		t.Errorf("значение канонического P100i_died_in не является ссылкой на событие смерти: %v (%T)", p100i[0], p100i[0])
 	}
 }
 

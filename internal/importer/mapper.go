@@ -36,8 +36,8 @@ const (
 // уровень 1). Сравнение регистронезависимо (см. tagINDI).
 const tagNAME = "NAME"
 
-// Официальные URI проекции событий BIRT/DEAT (CIDOC CRM 7.1.3,
-// ADR-0001; спецификация §5.4.1): классы E67 Birth и E69 Death
+// Официальные URI проекции событий BIRT/DEAT (CIDOC CRM 7.1.3;
+// спецификация §5.4.1): классы E67 Birth и E69 Death
 // (подклассы E5 Event), свойства связи P98 "brought into life
 // (was born)" (E67 → Person) и P100 "was death of (died in)"
 // (E69 → Person) и их обратные свойства P98i "was born" /
@@ -45,18 +45,20 @@ const tagNAME = "NAME"
 // маппер (решение архитектора Q-DEV007-4, DEV-007 §2.3, §10):
 // проекция ProjectPerson извлекает событие по обратным свойствам.
 //
-// Фрагменты URI: обратные P98i_was_born и P100i_died_in совпадают
-// с константами internal/domain/person_projector.go; прямые
-// P98_brought_into_life_was_born и P100_was_death_of_died_in
-// образованы от меток свойств CRM 7.1.3, цитируемых в спецификации
-// §5.4.1 («P98 brought into life (was born)», «P100 was death of
-// (died in)»), по соглашению snake_case ADR-0001.
+// Фрагменты URI взяты из официальной декларации CIDOC CRM 7.1.3
+// (https://cidoc-crm.org/html/cidoc_crm_v7.1.3.html): метка свойства
+// содержит синоним в скобках («brought into life (was born)»), но
+// URI-фрагмент использует только основную часть метки —
+// P98_brought_into_life и P100_was_death_of. Обратные фрагменты
+// P98i_was_born и P100i_died_in совпадают с константами
+// internal/domain/person_projector.go. Точные канонические строки
+// утверждаются тестом TestEventPropertyURIsCanonical (mapper_test.go).
 const (
 	uriClassEvent          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event")
 	uriClassBirth          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth")
 	uriClassDeath          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death")
-	uriPropBroughtIntoLife = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98_brought_into_life_was_born")
-	uriPropWasDeathOf      = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100_was_death_of_died_in")
+	uriPropBroughtIntoLife = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98_brought_into_life")
+	uriPropWasDeathOf      = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100_was_death_of")
 	uriPropWasBorn         = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98i_was_born")
 	uriPropDiedIn          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100i_died_in")
 )
