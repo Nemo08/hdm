@@ -179,8 +179,10 @@ func TestMapSingleINDICreatesOnePerson(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Map: неожиданная ошибка: %v", err)
 	}
-	if len(result.Links) != 1 {
-		t.Fatalf("ожидалась 1 связка, получено %d", len(result.Links))
+	// Связка на каждый созданный ресурс (DEV-007 §5.4): Person и его
+	// Appellation; BIRT-узел связки не создаёт.
+	if len(result.Links) != 2 {
+		t.Fatalf("ожидалось 2 связки, получено %d", len(result.Links))
 	}
 
 	res, ok := result.Resources[result.Links[0].ResourceID]
@@ -192,6 +194,10 @@ func TestMapSingleINDICreatesOnePerson(t *testing.T) {
 	}
 	if !res.HasClass(uriClassPerson) {
 		t.Error("ресурс не содержит класс E21 Person")
+	}
+	appRes, appOK := result.Resources[result.Links[1].ResourceID]
+	if !appOK || !appRes.HasClass(uriClassAppellation) {
+		t.Error("вторая связка не указывает на Appellation")
 	}
 	if got := len(res.Classes()); got != 1 {
 		t.Errorf("ожидался ровно 1 класс, получено %d", got)
@@ -282,6 +288,196 @@ func TestMapRecordLinkIdentifiesSourceRecord(t *testing.T) {
 	}
 }
 
+// TestMapRecordLinkForSingleName — INDI с одним узлом NAME даёт две
+// связки (DEV-007 §5.4): Person и его Appellation. У связки Appellation
+// TreePath указывает на опорный NAME-узел, XRef и RecordTag — XREF и
+// тег исходной level-0 записи, ResourceID — на созданный Appellation,
+// ImportID остаётся нулевым (присваивает ImportService).
+func TestMapRecordLinkForSingleName(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1, nameNode("NAME", "Ivan /Petrov/")),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Links) != 2 {
+		t.Fatalf("ожидалось 2 связки, получено %d", len(result.Links))
+	}
+
+	// Первая связка — Person (детерминированный порядок, DEV-007 §5.4).
+	personLink := result.Links[0]
+	if personLink.TreePath != "records[0]" {
+		t.Errorf("TreePath связки Person = %q, ожидался %q", personLink.TreePath, "records[0]")
+	}
+	personRes, ok := result.Resources[personLink.ResourceID]
+	if !ok || !personRes.HasClass(uriClassPerson) {
+		t.Error("связка Person указывает не на Person")
+	}
+
+	// Вторая связка — Appellation с путём к NAME-узлу.
+	appLink := result.Links[1]
+	if appLink.TreePath != "records[0]/children[0]" {
+		t.Errorf("TreePath связки Appellation = %q, ожидался %q",
+			appLink.TreePath, "records[0]/children[0]")
+	}
+	if appLink.XRef != "I1" {
+		t.Errorf("XRef = %q, ожидался %q", appLink.XRef, "I1")
+	}
+	if appLink.RecordTag != "INDI" {
+		t.Errorf("RecordTag = %q, ожидался %q", appLink.RecordTag, "INDI")
+	}
+	if !appLink.ImportID.IsZero() {
+		t.Error("ImportID должен оставаться нулевым до присвоения ImportService")
+	}
+	appRes, ok := result.Resources[appLink.ResourceID]
+	if !ok || !appRes.HasClass(uriClassAppellation) {
+		t.Error("связка Appellation не указывает на созданный Appellation")
+	}
+}
+
+// TestMapNameRecordLinkOrderAndPaths — связки Appellation создаются в
+// порядке узлов NAME; TreePath использует фактическую позицию узла в
+// record.Children (а не только среди NAME-узлов); позиция записи N —
+// индекс level-0 записи в Document.Records; неотображённые узлы (BIRT,
+// FAM) связок не получают.
+func TestMapNameRecordLinkOrderAndPaths(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			{Level: 0, Tag: "FAM", XRef: "F1", Line: 1}, // не отображается
+			indi("I1", "INDI", 3,
+				nameNode("NAME", "Alpha /A/"),               // children[0]
+				gedcom.Node{Level: 1, Tag: "BIRT", Line: 5}, // children[1]: не отображается
+				nameNode("NAME", "Beta"),                    // children[2]
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Links) != 3 {
+		t.Fatalf("ожидалось 3 связки, получено %d", len(result.Links))
+	}
+
+	wantPaths := []string{
+		"records[1]",
+		"records[1]/children[0]",
+		"records[1]/children[2]",
+	}
+	for i, want := range wantPaths {
+		if result.Links[i].TreePath != want {
+			t.Errorf("связка %d: TreePath = %q, ожидался %q", i, result.Links[i].TreePath, want)
+		}
+	}
+	if result.Links[1].ResourceID == result.Links[2].ResourceID {
+		t.Error("разные NAME-узлы получили один Appellation")
+	}
+}
+
+// TestMapRecordLinksAcrossTwoINDIRecords — две INDI-записи с NAME: все
+// связки несут XRef и RecordTag своей записи-родителя; Appellation
+// записей не смешиваются (P190 и P1-связь соответствуют имени своей
+// записи).
+func TestMapRecordLinksAcrossTwoINDIRecords(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1, nameNode("NAME", "Ivan /Petrov/")),
+			indi("I2", "INDI", 4, nameNode("NAME", "Anna /Ivanova/")),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Links) != 4 {
+		t.Fatalf("ожидалось 4 связки, получено %d", len(result.Links))
+	}
+
+	// Раскладка: [0] Person I1, [1] Appellation I1, [2] Person I2,
+	// [3] Appellation I2.
+	wantXRef := []string{"I1", "I1", "I2", "I2"}
+	wantPath := []string{
+		"records[0]", "records[0]/children[0]",
+		"records[1]", "records[1]/children[0]",
+	}
+	for i, link := range result.Links {
+		if link.XRef != wantXRef[i] {
+			t.Errorf("связка %d: XRef = %q, ожидался %q", i, link.XRef, wantXRef[i])
+		}
+		if link.RecordTag != "INDI" {
+			t.Errorf("связка %d: RecordTag = %q, ожидался %q", i, link.RecordTag, "INDI")
+		}
+		if link.TreePath != wantPath[i] {
+			t.Errorf("связка %d: TreePath = %q, ожидался %q", i, link.TreePath, wantPath[i])
+		}
+		if _, ok := result.Resources[link.ResourceID]; !ok {
+			t.Errorf("связка %d: ресурс %s отсутствует в Resources", i, link.ResourceID)
+		}
+	}
+
+	// Appellation не смешиваются между записями.
+	app1 := result.Resources[result.Links[1].ResourceID]
+	app2 := result.Resources[result.Links[3].ResourceID]
+	if got := p190Value(t, app1); got != "Ivan /Petrov/" {
+		t.Errorf("Appellation I1: P190 = %q, ожидалось %q", got, "Ivan /Petrov/")
+	}
+	if got := p190Value(t, app2); got != "Anna /Ivanova/" {
+		t.Errorf("Appellation I2: P190 = %q, ожидалось %q", got, "Anna /Ivanova/")
+	}
+	person1 := result.Resources[result.Links[0].ResourceID]
+	p1 := person1.Props(uriPropIsIdentifiedBy)
+	if len(p1) != 1 {
+		t.Fatalf("ожидалось 1 значение P1 у Person I1, получено %d", len(p1))
+	}
+	if ref, ok := p1[0].(semantic.URI); !ok || ref != semantic.NewURIRef(app1.ID()) {
+		t.Error("P1 Person I1 не ведёт на Appellation записи I1")
+	}
+}
+
+// TestMapEveryResourceHasRecordLink — инвариант provenance (DEV-007
+// §5.4): ResourceID каждой связки существует в Resources; каждому
+// созданному ресурсу соответствует ровно одна связка (число связок
+// равно числу ресурсов, ResourceID связок различны).
+func TestMapEveryResourceHasRecordLink(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				nameNode("NAME", "Ivan /Petrov/"),
+				nameNode("NAME", "Ivan /Petrov/"),
+			),
+			indi("I2", "INDI", 5),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Links) != len(result.Resources) {
+		t.Fatalf("ожидалось %d связок (по одной на ресурс), получено %d",
+			len(result.Resources), len(result.Links))
+	}
+	seen := make(map[identity.ID]int, len(result.Links))
+	for i, link := range result.Links {
+		if _, ok := result.Resources[link.ResourceID]; !ok {
+			t.Errorf("связка %d: ResourceID %s отсутствует в Resources", i, link.ResourceID)
+			continue
+		}
+		seen[link.ResourceID]++
+	}
+	for id, count := range seen {
+		if count != 1 {
+			t.Errorf("ресурс %s имеет %d связок, ожидалась ровно 1", id, count)
+		}
+	}
+}
+
 // TestMapINDIWithoutXRefIsNotLost — запись INDI без XREF не теряется:
 // получает ресурс и связку с пустым XRef (спецификация §5.1: соответствие
 // определяется позицией в дереве).
@@ -333,18 +529,22 @@ func TestMapDuplicateXRefDoesNotMergeResources(t *testing.T) {
 	if len(result.Resources) != 4 {
 		t.Fatalf("ожидалось 4 ресурса (2 Person + 2 Appellation), получено %d (слияние дубликатов XREF)", len(result.Resources))
 	}
-	if len(result.Links) != 2 {
-		t.Fatalf("ожидалось 2 связки, получено %d", len(result.Links))
+	// Связки (DEV-007 §5.4): по одной на каждый ресурс — 2 Person +
+	// 2 Appellation; порядок записи: сначала Person, затем его
+	// Appellation, поэтому связки Person дубликатов — индексы 0 и 2.
+	if len(result.Links) != 4 {
+		t.Fatalf("ожидалось 4 связки, получено %d", len(result.Links))
 	}
-	if result.Links[0].ResourceID == result.Links[1].ResourceID {
+	if result.Links[0].ResourceID == result.Links[2].ResourceID {
 		t.Error("дубликаты XREF получили один ресурс")
 	}
-	if result.Links[0].XRef != result.Links[1].XRef {
+	if result.Links[0].XRef != result.Links[2].XRef {
 		t.Errorf("XRef связок различаются: %q и %q, ожидалось совпадение %q",
-			result.Links[0].XRef, result.Links[1].XRef, "I1")
+			result.Links[0].XRef, result.Links[2].XRef, "I1")
 	}
-	if result.Links[0].TreePath == result.Links[1].TreePath {
-		t.Error("TreePath связок совпадают, ожидались records[0] и records[1]")
+	if result.Links[0].TreePath != "records[0]" || result.Links[2].TreePath != "records[1]" {
+		t.Errorf("TreePath связок Person: %q и %q, ожидались records[0] и records[1]",
+			result.Links[0].TreePath, result.Links[2].TreePath)
 	}
 }
 
@@ -646,6 +846,11 @@ func TestMapPersonWithoutNameHasNoP1(t *testing.T) {
 	if len(result.Resources) != 1 {
 		t.Fatalf("ожидался 1 ресурс (Person), получено %d", len(result.Resources))
 	}
+	// Единственная связка — на Person: неотображённые узлы (BIRT)
+	// связок не получают (DEV-007 §5.4).
+	if len(result.Links) != 1 {
+		t.Fatalf("ожидалась 1 связка (Person), получено %d", len(result.Links))
+	}
 	person := result.Resources[result.Links[0].ResourceID]
 	if terms := person.Props(uriPropIsIdentifiedBy); len(terms) != 0 {
 		t.Errorf("без NAME-узлов P1 не ожидается, получено %d значений", len(terms))
@@ -700,6 +905,20 @@ func TestMapDuplicateNamesCreateSeparateAppellations(t *testing.T) {
 			t.Errorf("Appellation %s: P190 = %q", id, got)
 		}
 	}
+	// Связки (DEV-007 §5.4): Person + по одной на каждый Appellation в
+	// порядке узлов NAME; повторные NAME дают разные ResourceID и
+	// разные TreePath.
+	if len(result.Links) != 3 {
+		t.Fatalf("ожидалось 3 связки, получено %d", len(result.Links))
+	}
+	if result.Links[1].ResourceID == result.Links[2].ResourceID {
+		t.Error("повторные NAME: связки указывают на один Appellation")
+	}
+	if result.Links[1].TreePath != "records[0]/children[0]" ||
+		result.Links[2].TreePath != "records[0]/children[1]" {
+		t.Errorf("TreePath связок Appellation: %q и %q, ожидались records[0]/children[0] и records[0]/children[1]",
+			result.Links[1].TreePath, result.Links[2].TreePath)
+	}
 }
 
 // TestMapNamesNotSharedBetweenPersons — разные Person не разделяют
@@ -724,11 +943,15 @@ func TestMapNamesNotSharedBetweenPersons(t *testing.T) {
 	}
 
 	// У каждого Person ровно одна ссылка P1, и ссылки всех Person
-	// различны: Appellation не принадлежит нескольким Person.
-	seen := make(map[semantic.URI]bool, len(result.Links))
+	// различны: Appellation не принадлежит нескольким Person. Связки на
+	// Appellation пропускаются: P1 на Appellation не ожидается.
+	seen := make(map[semantic.URI]bool, len(apps))
 	for _, link := range result.Links {
-		person := result.Resources[link.ResourceID]
-		p1 := person.Props(uriPropIsIdentifiedBy)
+		res := result.Resources[link.ResourceID]
+		if !res.HasClass(uriClassPerson) {
+			continue
+		}
+		p1 := res.Props(uriPropIsIdentifiedBy)
 		if len(p1) != 1 {
 			t.Fatalf("связка %s: ожидалось 1 значение P1, получено %d", link.TreePath, len(p1))
 		}

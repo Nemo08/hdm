@@ -58,7 +58,10 @@ type MapResult struct {
 	// записей (INDI → E21 Person) и порождённые ими дочерние ресурсы
 	// (NAME → E41 Appellation, спецификация §5.2).
 	Resources map[identity.ID]*semantic.Resource
-	// Links — provenance-связки «исходная запись ↔ ресурс» (DEV-007 §5.4).
+	// Links — provenance-связки «исходная запись ↔ ресурс» (DEV-007 §5.4):
+	// по одной связке на каждый созданный ресурс. Порядок детерминирован:
+	// для каждой записи INDI — связка Person, затем связки её Appellation
+	// в порядке узлов NAME.
 	Links []RecordLink
 	// Diagnostics — диагностика маппера (категории 3, 6, 7; DEV-007 §7.3).
 	Diagnostics []diagnostics.Item
@@ -69,20 +72,24 @@ type MapResult struct {
 // поле Resource. Correspondence вместо RecordLink не вводится: это разные
 // уровни модели.
 //
-// Связки создаются только для level-0 записей. Дочерние узлы (NAME)
-// записями не являются: их соотнесение с Person выражается связью P1 в
-// CRM-графе (спецификация §5.2), а исходное значение NAME сохраняется в
-// P190 Appellation.
+// Связка создаётся на каждый созданный ресурс (DEV-007 §5.4): для
+// level-0 записи INDI и для каждого ресурса, порождённого её дочерним
+// узлом (E41 Appellation из NAME). TreePath дочерней связки указывает
+// на опорный узел; связь P1 в CRM-графе описывает семантику и не
+// заменяет provenance-связку.
 type RecordLink struct {
 	// ImportID — идентификатор события импорта (DEV-007 §5.3–§5.4).
 	// Присваивается use case (ImportService); маппер оставляет поле
 	// нулевым.
 	ImportID identity.ID
-	// XRef — XREF_ID исходной записи без обрамляющих @ (спецификация
-	// §4.5); пуст для записей без XREF.
+	// XRef — XREF_ID исходной level-0 записи без обрамляющих @ (спецификация
+	// §4.5); пуст для записей без XREF. У связок ресурсов дочерних узлов —
+	// XREF записи-родителя.
 	XRef string
-	// TreePath — путь к опорному узлу в исходном дереве: позиция level-0
-	// записи в Document.Records (DEV-007 §6.1, формат «records[N]»).
+	// TreePath — путь к опорному узлу в исходном дереве (DEV-007 §6.1):
+	// «records[N]» — позиция level-0 записи в Document.Records;
+	// «records[N]/children[M]» — M-й дочерний узел N-й записи (опорный
+	// узел ресурса, созданного из этого узла, например NAME).
 	TreePath string
 	// RecordTag — тег level-0 записи как в файле (регистр сохранён).
 	RecordTag string
@@ -99,6 +106,10 @@ type RecordLink struct {
 // значением P190 (спецификация §5.2). По одному ресурсу на запись/узел,
 // слияние объектов запрещено (AGENTS.md §14.11); события, FAM и
 // родительские связи пока не отображаются (последующие итерации S1.2).
+//
+// Provenance: по одной связке Links на каждый созданный ресурс; для
+// ресурсов, порождённых дочерними узлами, TreePath указывает на
+// опорный узел (DEV-007 §5.4).
 //
 // Ошибка — внутренняя несогласованность (nil Document, сбой генерации
 // UUIDv7, некорректный CRM-терм); исходное дерево при этом не теряется.
@@ -128,7 +139,10 @@ func (m Mapper) Map(doc *gedcom.Document) (MapResult, error) {
 		}
 		id := res.ID()
 		result.Resources[id] = &res
-		if err := mapNames(&res, record, result.Resources); err != nil {
+		// Порядок связок детерминирован (DEV-007 §5.4): сначала связка
+		// Person, затем связки Appellation в порядке узлов NAME.
+		nameLinks, err := mapNames(&res, record, i, result.Resources)
+		if err != nil {
 			return MapResult{}, err
 		}
 		links = append(links, RecordLink{
@@ -137,6 +151,7 @@ func (m Mapper) Map(doc *gedcom.Document) (MapResult, error) {
 			RecordTag:  record.Tag,
 			ResourceID: id,
 		})
+		links = append(links, nameLinks...)
 	}
 	result.Links = links
 
@@ -165,38 +180,53 @@ func isINDIRecord(n gedcom.Node) bool {
 // исходном дереве. Повторные NAME (в том числе с одинаковым значением)
 // дают отдельные ресурсы без слияния (AGENTS.md §14.11). Ошибка —
 // внутренняя несогласованность; исходное дерево при этом не теряется.
-func mapNames(person *semantic.Resource, record gedcom.Node,
+//
+// На каждый созданный Appellation возвращается provenance-связка
+// RecordLink (DEV-007 §5.4): XRef и RecordTag — исходной level-0
+// записи, ResourceID — на созданный ресурс, TreePath — путь к опорному
+// NAME-узлу в формате «records[N]/children[M]», где N — позиция записи
+// в Document.Records, M — позиция узла в record.Children. Порядок
+// связок совпадает с порядком узлов NAME; для неотображённых узлов
+// (отличных от NAME) связки не создаются.
+func mapNames(person *semantic.Resource, record gedcom.Node, recordIndex int,
 	resources map[identity.ID]*semantic.Resource,
-) error {
-	for _, child := range record.Children {
+) ([]RecordLink, error) {
+	links := make([]RecordLink, 0, len(record.Children))
+	for j, child := range record.Children {
 		if !isNameNode(child) {
 			continue
 		}
 		app, err := semantic.New()
 		if err != nil {
-			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+			return nil, domainerrors.Wrap(err, domainerrors.CodeInternal,
 				"importer: создание ресурса E41 Appellation")
 		}
 		if err := app.AddClass(uriClassAppellation); err != nil {
-			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+			return nil, domainerrors.Wrap(err, domainerrors.CodeInternal,
 				"importer: назначение класса E41 Appellation")
 		}
 		lit, err := semantic.NewLiteral(child.Value, "", "")
 		if err != nil {
-			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+			return nil, domainerrors.Wrap(err, domainerrors.CodeInternal,
 				"importer: создание литерала P190")
 		}
 		if err := app.AddProp(uriPropSymbolicContent, lit); err != nil {
-			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+			return nil, domainerrors.Wrap(err, domainerrors.CodeInternal,
 				"importer: добавление свойства P190")
 		}
 		resources[app.ID()] = &app
 		if err := person.AddProp(uriPropIsIdentifiedBy, semantic.NewURIRef(app.ID())); err != nil {
-			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+			return nil, domainerrors.Wrap(err, domainerrors.CodeInternal,
 				"importer: добавление свойства P1")
 		}
+		links = append(links, RecordLink{
+			XRef:       record.XRef,
+			TreePath:   fmt.Sprintf("records[%d]/children[%d]", recordIndex, j),
+			RecordTag:  record.Tag,
+			ResourceID: app.ID(),
+		})
 	}
-	return nil
+	return links, nil
 }
 
 // isNameNode — узел личного имени NAME: прямой дочерний узел level-0
