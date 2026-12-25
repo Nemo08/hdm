@@ -10,15 +10,15 @@ import (
 )
 
 // Тесты внутреннего механизма построения исходного дерева из
-// декодированных строк (DEV-008 / S1.1.a; DEV-007 §4.1; спецификация
-// gedcom-mapping §2–§3, §7.1–§7.2). Проверяются: записи и иерархия,
-// порядок и повторы, XREF-заголовки и pointer'ы, некорректные строки
-// (§2.6), строки вне записей, HEAD/TRLR-оболочка (§3.5.1),
-// диагностика категорий 1 и 5, неизменность входа.
+// декодированных строк (DEV-008 / S1.1.a–S1.1.b; DEV-007 §4.1;
+// спецификация gedcom-mapping §2–§3, §7.1–§7.2). Проверяются: записи
+// и иерархия, порядок и повторы, XREF-заголовки и pointer'ы, XRefIndex
+// и диагностика ссылок (категория 4), некорректные строки (§2.6), строки
+// вне записей, HEAD/TRLR-оболочка (§3.5.1), диагностика категорий 1, 4
+// и 5, неизменность входа.
 //
 // Зоны других подитераций здесь не проверяются и не порождены:
-// XRefIndex и категория 4 (S1.1.b), LogicalValue (S1.1.c), категория 2
-// (S1.1.d), категория 7 (S1.1.e).
+// LogicalValue (S1.1.c), категория 2 (S1.1.d), категория 7 (S1.1.e).
 
 // testLines формирует decodedLine из текста (ASCII, разделитель строк —
 // '\n'): номера 1-based, значение строки — как есть. Конечный '\n' —
@@ -89,9 +89,19 @@ func checkStray(t *testing.T, got, want StrayLine) {
 	}
 }
 
+// checkRefWarning сверяет диагностику категории 4 (ссылки): уровень
+// warning, номер строки и Ref — XREF_ID, на который указывает диагностика.
+func checkRefWarning(t *testing.T, d diagnostics.Item, line int, ref string) {
+	t.Helper()
+	if d.Category != diagnostics.CategoryReference || d.Level != diagnostics.LevelWarning ||
+		d.Line != line || d.Ref != ref {
+		t.Errorf("диагностика = %+v, ожидалось warning/категория 4/строка %d/Ref %s", d, line, ref)
+	}
+}
+
 // TestBuildDocumentExample1 — спецификация §8, пример 1: базовый INDI
 // с NAME и BIRT. Исходное дерево: 5 строк, XREF I1, значения как есть;
-// диагностика отсутствует.
+// диагностика отсутствует, XRefIndex разрешает I1 в запись (§4.1).
 func TestBuildDocumentExample1(t *testing.T) {
 	doc, diags := buildDocument(testLines(
 		"0 @I1@ INDI\n1 NAME Ivan /Petrov/\n1 BIRT\n2 DATE 12 OCT 1837\n2 PLAC Moscow\n"))
@@ -114,22 +124,27 @@ func TestBuildDocumentExample1(t *testing.T) {
 	if len(doc.Stray) != 0 {
 		t.Errorf("Stray = %v, ожидался пустой", doc.Stray)
 	}
-	// XRefIndex не строится в S1.1.a (зона S1.1.b): любая ссылка не разрешена.
-	if status, _ := doc.Index.Resolve("I1"); status != ResolveNotFound {
-		t.Errorf("Resolve(I1) = %v, ожидался ResolveNotFound (XRefIndex — зона S1.1.b)", status)
+	// XRefIndex (S1.1.b): уникальный XREF_ID разрешается в запись;
+	// указатель индекса — на элемент doc.Records.
+	if status, nodes := doc.Index.Resolve("I1"); status != ResolveOK || len(nodes) != 1 {
+		t.Fatalf("Resolve(I1) = %v, ожидался ResolveOK с одним узлом", status)
+	} else if nodes[0] != &doc.Records[0] {
+		t.Errorf("Resolve(I1): указатель индекса не на doc.Records[0]")
 	}
 }
 
 // TestBuildDocumentRecordsOrderAndRepeats — порядок и повторы level-0
 // записей (спецификация §2.2, §3.2; пример 12): дубликаты XREF_ID
-// сохраняются все, в исходном порядке. Диагностика дубликатов — категория 4,
-// зона S1.1.b; здесь не выдаётся.
+// сохраняются все, в исходном порядке; Resolve возвращает все узлы
+// (ResolveAmbiguous), предупреждение категории 4 — на каждое повторное
+// вхождение (§7.2).
 func TestBuildDocumentRecordsOrderAndRepeats(t *testing.T) {
 	doc, diags := buildDocument(testLines(
 		"0 @I1@ INDI\n1 NAME A\n0 @I1@ INDI\n1 NAME B\n0 @I2@ INDI\n"))
-	if len(diags) != 0 {
-		t.Fatalf("диагностик = %d, ожидалось 0: %v", len(diags), diags)
+	if len(diags) != 1 {
+		t.Fatalf("диагностик = %d, ожидалось 1: %v", len(diags), diags)
 	}
+	checkRefWarning(t, diags[0], 3, "I1")
 	if len(doc.Records) != 3 {
 		t.Fatalf("записей = %d, ожидалось 3", len(doc.Records))
 	}
@@ -142,6 +157,15 @@ func TestBuildDocumentRecordsOrderAndRepeats(t *testing.T) {
 		children: []wantNode{{level: 1, tag: "NAME", value: "B", line: 4}},
 	})
 	checkNode(t, doc.Records[2], wantNode{level: 0, tag: "INDI", xref: "I2", line: 5})
+	// Индекс: I1 — дубликат (оба узла в исходном порядке), I2 — уникальна.
+	if status, nodes := doc.Index.Resolve("I1"); status != ResolveAmbiguous || len(nodes) != 2 {
+		t.Fatalf("Resolve(I1) = %v, ожидался ResolveAmbiguous с двумя узлами", status)
+	} else if nodes[0].Line != 1 || nodes[1].Line != 3 {
+		t.Errorf("Resolve(I1): строки = (%d, %d), ожидалось (1, 3)", nodes[0].Line, nodes[1].Line)
+	}
+	if status, nodes := doc.Index.Resolve("I2"); status != ResolveOK || len(nodes) != 1 {
+		t.Errorf("Resolve(I2) = %v, ожидался ResolveOK с одним узлом", status)
+	}
 }
 
 // TestBuildDocumentNestingAndLevelTransitions — вложенность и переходы
@@ -181,12 +205,21 @@ func TestBuildDocumentNestingAndLevelTransitions(t *testing.T) {
 
 // TestBuildDocumentXRefPointers — pointer'ы в значениях (спецификация
 // §2.3, §4.5; пример 2): значение сохраняет обрамляющие @, Node.XRef —
-// идентификатор без обрамляющих @.
+// идентификатор без обрамляющих @. Ссылки на I1 и I2 неразрешены
+// (предупреждение категории 4, §4.4); F1 и I3 разрешаются — I3 является
+// опережающей ссылкой (запись следует за pointer'ом).
 func TestBuildDocumentXRefPointers(t *testing.T) {
 	doc, diags := buildDocument(testLines(
 		"0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I3@\n0 @I3@ INDI\n1 FAMC @F1@\n"))
-	if len(diags) != 0 {
-		t.Fatalf("диагностик = %d, ожидалось 0: %v", len(diags), diags)
+	if len(diags) != 2 {
+		t.Fatalf("диагностик = %d, ожидалось 2: %v", len(diags), diags)
+	}
+	wants := []struct {
+		line int
+		ref  string
+	}{{2, "I1"}, {3, "I2"}}
+	for i, want := range wants {
+		checkRefWarning(t, diags[i], want.line, want.ref)
 	}
 	if len(doc.Records) != 2 {
 		t.Fatalf("записей = %d, ожидалось 2", len(doc.Records))
@@ -205,6 +238,18 @@ func TestBuildDocumentXRefPointers(t *testing.T) {
 			{level: 1, tag: "FAMC", value: "@F1@", xref: "F1", line: 6},
 		},
 	})
+	// Индекс разрешает F1 и I3 (опережающая ссылка на строку 5).
+	resolved := []struct {
+		ref  string
+		line int
+	}{{"F1", 1}, {"I3", 5}}
+	for _, want := range resolved {
+		if status, nodes := doc.Index.Resolve(want.ref); status != ResolveOK || len(nodes) != 1 {
+			t.Errorf("Resolve(%s) = %v, ожидался ResolveOK с одним узлом", want.ref, status)
+		} else if nodes[0].Line != want.line {
+			t.Errorf("Resolve(%s): строка = %d, ожидалась %d", want.ref, nodes[0].Line, want.line)
+		}
+	}
 }
 
 // TestBuildDocumentUnknownTags — пример 8: неизвестные теги сохраняются
@@ -473,9 +518,11 @@ func TestBuildDocumentInvalidXRef(t *testing.T) {
 // идентификатор (первый символ — ASCII по isAlphaOrDigit, далее 'И',
 // U+0418) не должен превышать предел преждевременно. Превышение предела —
 // ошибка категории 1, маркер «invalid xref», идентификатор сохраняется как
-// есть; такая ссылка не должна считаться валидной для XRefIndex (S1.1.b).
+// есть; такая ссылка в индекс не входит и диагностику категории 4 не даёт.
 // Проверка применяется в обоих контекстах: XREF заголовка записи и
-// pointer в значении.
+// pointer в значении. Случаи валидного pointer включают заголовок записи
+// с совпадающим идентификатором: ссылка разрешается, случай остаётся без
+// диагностик.
 func TestBuildDocumentXRefLengthLimit(t *testing.T) {
 	id20 := strings.Repeat("A", 20)
 	id21 := strings.Repeat("A", 21)
@@ -491,11 +538,11 @@ func TestBuildDocumentXRefLengthLimit(t *testing.T) {
 	}{
 		{"XREF заголовка в 20 символов — допустим", "0 @" + id20 + "@ INDI\n", false, true, id20, ""},
 		{"XREF заголовка в 21 символ — ошибка", "0 @" + id21 + "@ INDI\n", false, false, id21, ""},
-		{"pointer в 20 символов — допустим", "0 INDI\n1 FAMC @" + id20 + "@\n", true, true, id20, "@" + id20 + "@"},
+		{"pointer в 20 символов — допустим", "0 @" + id20 + "@ INDI\n1 FAMC @" + id20 + "@\n", true, true, id20, "@" + id20 + "@"},
 		{"pointer в 21 символ — ошибка", "0 INDI\n1 FAMC @" + id21 + "@\n", true, false, id21, "@" + id21 + "@"},
 		{"XREF заголовка из 20 многобайтных символов — допустим", "0 @" + id20u + "@ INDI\n", false, true, id20u, ""},
 		{"XREF заголовка из 21 многобайтного символа — ошибка", "0 @" + id21u + "@ INDI\n", false, false, id21u, ""},
-		{"pointer из 20 многобайтных символов — допустим", "0 INDI\n1 FAMC @" + id20u + "@\n", true, true, id20u, "@" + id20u + "@"},
+		{"pointer из 20 многобайтных символов — допустим", "0 @" + id20u + "@ INDI\n1 FAMC @" + id20u + "@\n", true, true, id20u, "@" + id20u + "@"},
 		{"pointer из 21 многобайтного символа — ошибка", "0 INDI\n1 FAMC @" + id21u + "@\n", true, false, id21u, "@" + id21u + "@"},
 	}
 	for _, tt := range tests {
@@ -540,6 +587,102 @@ func TestBuildDocumentXRefLengthLimit(t *testing.T) {
 				t.Errorf("anomalies = %v, ожидалось %v", node.Anomalies, wantAnomalies)
 			}
 		})
+	}
+}
+
+// TestBuildDocumentXRefIndex — XRefIndex валидных XREF_ID level-0 записей
+// (спецификация §4.1; DEV-007 §3.5): уникальные идентификаторы разрешаются
+// в свои записи; запись без XREF_ID в индекс не входит; HEAD-оболочка
+// записью не является (§3.5.1), её содержимое (включая pointer'ы) проверкой
+// ссылок не охватывается.
+func TestBuildDocumentXRefIndex(t *testing.T) {
+	doc, diags := buildDocument(testLines(
+		"0 HEAD\n1 SOUR @S1@\n1 CHAR ANSEL\n" +
+			"0 @I1@ INDI\n1 NAME A\n" +
+			"0 INDI\n" +
+			"0 @F1@ FAM\n1 HUSB @I1@\n"))
+	if len(diags) != 0 {
+		t.Fatalf("диагностик = %d, ожидалось 0: %v", len(diags), diags)
+	}
+	if status, _ := doc.Index.Resolve("S1"); status != ResolveNotFound {
+		t.Errorf("Resolve(S1) = %v, ожидался ResolveNotFound (HEAD — не запись, §3.5.1)", status)
+	}
+	if status, _ := doc.Index.Resolve(""); status != ResolveNotFound {
+		t.Errorf("Resolve(\"\") = %v, ожидался ResolveNotFound (запись без XREF_ID не индексируется)", status)
+	}
+	if status, nodes := doc.Index.Resolve("I1"); status != ResolveOK || len(nodes) != 1 {
+		t.Fatalf("Resolve(I1) = %v, ожидался ResolveOK с одним узлом", status)
+	} else if nodes[0] != &doc.Records[0] || nodes[0].Line != 4 {
+		t.Errorf("Resolve(I1): строка = %d, ожидалась 4 (указатель — на doc.Records[0])", nodes[0].Line)
+	}
+	// HUSB @I1@ (строка 8) — опережающая ссылка: разрешается без диагностики.
+}
+
+// TestBuildDocumentXRefDuplicate — дубликат XREF_ID (спецификация §2.6,
+// §7.2, пример 12): все записи сохранены в исходном порядке, Resolve
+// возвращает ResolveAmbiguous со всеми узлами; предупреждение категории 4
+// выдаётся на каждое повторное вхождение (две записи с @I1@ — одно
+// предупреждение). Pointer на дубликат не неразрешён: семантическая
+// интерпретация неоднозначности — зона маппера (S1.2; DEV-007 §3.5).
+func TestBuildDocumentXRefDuplicate(t *testing.T) {
+	doc, diags := buildDocument(testLines(
+		"0 @I1@ INDI\n1 NAME A\n0 @I1@ INDI\n1 NAME B\n0 @I1@ INDI\n1 FAMC @I1@\n"))
+	if len(diags) != 2 {
+		t.Fatalf("диагностик = %d, ожидалось 2 (только предупреждения дубликатов): %v", len(diags), diags)
+	}
+	for i, line := range []int{3, 5} {
+		checkRefWarning(t, diags[i], line, "I1")
+		if !strings.Contains(diags[i].Message, "I1") {
+			t.Errorf("сообщение %q не упоминает XREF_ID", diags[i].Message)
+		}
+	}
+	if len(doc.Records) != 3 {
+		t.Fatalf("записей = %d, ожидалось 3", len(doc.Records))
+	}
+	status, nodes := doc.Index.Resolve("I1")
+	if status != ResolveAmbiguous || len(nodes) != 3 {
+		t.Fatalf("Resolve(I1) = %v (%d узлов), ожидался ResolveAmbiguous с тремя узлами", status, len(nodes))
+	}
+	for i, line := range []int{1, 3, 5} {
+		if nodes[i] != &doc.Records[i] || nodes[i].Line != line {
+			t.Errorf("Resolve(I1)[%d]: строка = %d, ожидалась %d (исходный порядок)", i, nodes[i].Line, line)
+		}
+	}
+	// Pointer на дубликат (строка 6) диагностики не добавляет: Resolve —
+	// ResolveAmbiguous, а не ResolveNotFound (§4.4 к нему не применяется).
+}
+
+// TestBuildDocumentUnresolvedRef — ссылка на XREF_ID вне индекса
+// (спецификация §4.4, §7.2): предупреждение категории 4 с Ref; значение
+// сохраняется как есть, ресурс-заглушка не создаётся. Некорректный
+// pointer (@-BAD@: первый символ вне класса) уже имеет ошибку категории 1
+// и маркер «invalid xref» — в проверке разрешения не участвует (§2.6 —
+// разные строки таблицы).
+func TestBuildDocumentUnresolvedRef(t *testing.T) {
+	doc, diags := buildDocument(testLines(
+		"0 @I1@ INDI\n1 FAMC @I2@\n1 FAMC @-BAD@\n"))
+	if len(diags) != 2 {
+		t.Fatalf("диагностик = %d, ожидалось 2: %v", len(diags), diags)
+	}
+	// Диагностика отсортирована по номеру строки.
+	checkRefWarning(t, diags[0], 2, "I2")
+	if !strings.Contains(diags[0].Message, "I2") {
+		t.Errorf("сообщение %q не упоминает XREF_ID", diags[0].Message)
+	}
+	if d := diags[1]; d.Category != diagnostics.CategorySyntax || d.Level != diagnostics.LevelError ||
+		d.Line != 3 {
+		t.Errorf("диагностика[1] = %+v, ожидалось error/категория 1/строка 3", d)
+	}
+	// Значения и идентификаторы сохранены как есть (§2.6, §4.4).
+	if v := doc.Records[0].Children[0].Value; v != "@I2@" {
+		t.Errorf("Value = %q, ожидалось @I2@ (неразрешённая ссылка сохраняется как есть)", v)
+	}
+	child := doc.Records[0].Children[1]
+	if child.Value != "@-BAD@" || child.XRef != "-BAD" {
+		t.Errorf("узел = %+v, ожидалось Value @-BAD@, XRef -BAD (идентификатор без обрамляющих @, §4.5)", child)
+	}
+	if !slices.Contains(child.Anomalies, anomalyBadXRef) {
+		t.Errorf("anomalies = %v, ожидался маркер %q", child.Anomalies, anomalyBadXRef)
 	}
 }
 
@@ -754,8 +897,10 @@ func TestBuildDocumentNoInputMutation(t *testing.T) {
 }
 
 // TestBuildDocumentDiagnosticCategories — на повреждённом документе
-// построение дерева выдаёт диагностику только категорий 1 (синтаксис) и 5
-// (структура): категории 2, 4, 7 — зоны других подитераций (S1.1.b/d/e).
+// построение дерева выдаёт диагностику только категорий 1 (синтаксис), 4
+// (ссылки) и 5 (структура): категории 2 и 7 — зоны других подитераций
+// (S1.1.d/e). Вход не содержит XREF_ID, поэтому категория 4 здесь не
+// порождается.
 func TestBuildDocumentDiagnosticCategories(t *testing.T) {
 	_, diags := buildDocument(testLines(
 		"X bad\n1 orphan\n0 INDI\n\n3 NAME skip\n0 TRLR\n1 after\n"))
@@ -763,8 +908,9 @@ func TestBuildDocumentDiagnosticCategories(t *testing.T) {
 		t.Fatal("диагностика отсутствует")
 	}
 	for _, d := range diags {
-		if d.Category != diagnostics.CategorySyntax && d.Category != diagnostics.CategoryStructure {
-			t.Errorf("диагностика вне категорий 1/5: %+v", d)
+		if d.Category != diagnostics.CategorySyntax && d.Category != diagnostics.CategoryReference &&
+			d.Category != diagnostics.CategoryStructure {
+			t.Errorf("диагностика вне категорий 1/4/5: %+v", d)
 		}
 		if d.Line < 1 {
 			t.Errorf("построчная диагностика без номера строки: %+v", d)

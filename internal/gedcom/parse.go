@@ -1,6 +1,8 @@
 package gedcom
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -9,13 +11,14 @@ import (
 )
 
 // Внутренний механизм построения исходного дерева из декодированных строк
-// (DEV-008 / S1.1.a; DEV-007 §4.1; спецификация gedcom-mapping §2–§3).
+// (DEV-008 / S1.1.a–S1.1.b; DEV-007 §4.1; спецификация gedcom-mapping §2–§3,
+// §7.1–§7.2).
 //
-// Границы итерации S1.1.a: построение Document (записи, иерархия, XRef,
-// Stray, аномалии) и диагностика категорий 1 (синтаксис строки) и 5
-// (структура). Вне области: XRefIndex и диагностика категории 4 (S1.1.b),
-// LogicalValue (S1.1.c), интеграция с декодером и публичный Parse (S1.1.d),
-// диагностика категории 7 (S1.1.e).
+// Границы итераций S1.1.a–S1.1.b: построение Document (записи, иерархия,
+// XRef, Stray, аномалии), XRefIndex валидных XREF_ID level-0 записей (§4.1)
+// и диагностика категорий 1 (синтаксис строки), 4 (ссылки) и 5 (структура).
+// Вне области: LogicalValue (S1.1.c), интеграция с декодером и публичный
+// Parse (S1.1.d), диагностика категории 7 (S1.1.e).
 //
 // Ограничение S1.1.a (нормативный разрыв с DEV-007 §4.1 п.1–2 / §4.3):
 // дерево строится строго из []decodedLine, а инвариант decodedLine
@@ -47,7 +50,10 @@ const (
 const maxXRefIDLen = 20
 
 // buildDocument строит Document из декодированных строк передачи и
-// диагностику категорий 1 и 5 (DEV-007 §4.1; спецификация §2–§3).
+// диагностику категорий 1, 4 и 5 (DEV-007 §4.1, §7.3; спецификация §2–§3,
+// §7.1–§7.2). XRefIndex и диагностика категории 4 строятся после дерева:
+// разрешение ссылок требует полного индекса (опережающие ссылки), поэтому
+// итоговая диагностика сортируется стабильно по номеру строки.
 // Входные строки не изменяются. Публичный Parse (декодер + дерево) — S1.1.d;
 // функция приватная и не является публичным контрактом пакета.
 func buildDocument(lines []decodedLine) (*Document, []diagnostics.Item) {
@@ -56,7 +62,15 @@ func buildDocument(lines []decodedLine) (*Document, []diagnostics.Item) {
 		b.process(ln)
 	}
 	b.closeRoot() // завершает HEAD-оболочку и сбрасывает контекст.
-	return b.result(), b.diags
+	doc := b.result()
+	b.indexXRefs(doc)          // XRefIndex и предупреждения дубликатов (§4.1).
+	b.checkUnresolvedRefs(doc) // предупреждения о неразрешённых ссылках (§4.4).
+	// Диагностика категорий 1 и 5 накапливалась в порядке строк исходника;
+	// стабильная сортировка вставляет категорию 4 без изменения их порядка.
+	slices.SortStableFunc(b.diags, func(x, y diagnostics.Item) int {
+		return cmp.Compare(x.Line, y.Line)
+	})
+	return doc, b.diags
 }
 
 // parsedLine — результат разбора одной строки по грамматике gedcom_line
@@ -470,7 +484,8 @@ func (b *treeBuilder) extractGedc(gedc *buildNode) {
 }
 
 // result собирает Document из накопленных данных: временное дерево
-// конвертируется в Node-значения, XRefIndex остаётся нулевым (S1.1.b).
+// конвертируется в Node-значения. XRefIndex строится в buildDocument
+// после result: указатели индекса ссылаются на элементы doc.Records.
 func (b *treeBuilder) result() *Document {
 	doc := &Document{Head: b.head}
 	if len(b.records) > 0 {
@@ -483,6 +498,67 @@ func (b *treeBuilder) result() *Document {
 		doc.Stray = b.stray
 	}
 	return doc
+}
+
+// indexXRefs строит XRefIndex документа (спецификация §4.1; DEV-007 §3.5):
+// валидные XREF_ID level-0 записей; указатели — на элементы doc.Records
+// (стабильны после конвертации). Дубликаты сохраняются все в исходном
+// порядке; на каждое повторное вхождение выдаётся предупреждение категории 4
+// (§7.2; пример 12: две записи с @I1@ — одно предупреждение). Идентификаторы
+// с маркером «invalid xref» (уже ошибка категории 1, §2.6) в индекс не
+// входят и ссылками не считаются.
+func (b *treeBuilder) indexXRefs(doc *Document) {
+	if len(doc.Records) == 0 {
+		return
+	}
+	byID := make(map[string][]*Node, len(doc.Records))
+	for i := range doc.Records {
+		rec := &doc.Records[i]
+		if !indexableXRef(rec.XRef, rec.Anomalies) {
+			continue
+		}
+		if prev := byID[rec.XRef]; len(prev) > 0 {
+			b.addRefWarning("дубликат XREF_ID "+rec.XRef, rec.XRef, rec.Line)
+		}
+		byID[rec.XRef] = append(byID[rec.XRef], rec)
+	}
+	doc.Index = XRefIndex{byID: byID}
+}
+
+// checkUnresolvedRefs выдаёт предупреждения категории 4 на pointer'ы
+// (дочерние узлы записей) к XREF_ID вне индекса (§4.4, §7.2): значение
+// сохраняется как есть, ресурс-заглушка не создаётся. Pointer на дубликат
+// не неразрешён: Resolve возвращает ResolveAmbiguous, семантическая
+// интерпретация неоднозначности — зона маппера (S1.2; DEV-007 §3.5).
+// Заголовки записей не проверяются: их валидные XREF_ID всегда в индексе.
+func (b *treeBuilder) checkUnresolvedRefs(doc *Document) {
+	for i := range doc.Records {
+		b.checkRefTree(&doc.Records[i], doc.Index)
+	}
+}
+
+// checkRefTree обходит поддерево записи: pointer'ы проверяются в порядке
+// строк исходника (дети присоединяются в порядке следования, а поддерево
+// узла всегда предшествует следующему узлю того же уровня).
+func (b *treeBuilder) checkRefTree(n *Node, ix XRefIndex) {
+	for i := range n.Children {
+		child := &n.Children[i]
+		if indexableXRef(child.XRef, child.Anomalies) {
+			if status, _ := ix.Resolve(child.XRef); status == ResolveNotFound {
+				b.addRefWarning("неразрешённая ссылка на XREF_ID "+child.XRef+" (§4.4)", child.XRef, child.Line)
+			}
+		}
+		b.checkRefTree(child, ix)
+	}
+}
+
+// indexableXRef определяет, может ли XREF_ID войти в индекс и участвовать
+// в разрешении ссылок: он непустой и без маркера «invalid xref» (§2.6, §4.1).
+// Некорректный идентификатор уже имеет ошибку категории 1 и ссылкой не
+// считается (§2.6 — отдельная строка таблицы: данные сохранены, но ссылка
+// не разрешается).
+func indexableXRef(xref string, anomalies []string) bool {
+	return xref != "" && !slices.Contains(anomalies, anomalyBadXRef)
 }
 
 // toNode конвертирует узел временного дерева в Node (рекурсивно,
@@ -517,4 +593,16 @@ func (b *treeBuilder) addError(cat diagnostics.Category, msg string, line int) {
 // addWarning добавляет диагностику уровня warning.
 func (b *treeBuilder) addWarning(cat diagnostics.Category, msg string, line int) {
 	b.addDiag(cat, diagnostics.LevelWarning, msg, line)
+}
+
+// addRefWarning добавляет предупреждение категории 4 (ссылки) со ссылкой
+// на XREF_ID в Item.Ref (§7.2; категория 4 — зона парсера, DEV-007 §7.3).
+func (b *treeBuilder) addRefWarning(msg, ref string, line int) {
+	b.diags = append(b.diags, diagnostics.Item{
+		Category: diagnostics.CategoryReference,
+		Level:    diagnostics.LevelWarning,
+		Message:  msg,
+		Line:     line,
+		Ref:      ref,
+	})
 }
