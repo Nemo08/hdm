@@ -27,6 +27,18 @@ const (
 	uriPropSymbolicContent = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content")
 )
 
+// URI проекции событий BIRT/DEAT (спецификация §5.4.1); дублируются
+// намеренно по той же причине, что и uriClassPerson.
+const (
+	uriClassEvent          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E5_Event")
+	uriClassBirth          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E67_Birth")
+	uriClassDeath          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E69_Death")
+	uriPropBroughtIntoLife = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98_brought_into_life_was_born")
+	uriPropWasDeathOf      = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100_was_death_of_died_in")
+	uriPropWasBorn         = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P98i_was_born")
+	uriPropDiedIn          = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P100i_died_in")
+)
+
 // indi — конструктор level-0 записи INDI для тестов.
 func indi(xref, tag string, line int, children ...gedcom.Node) gedcom.Node {
 	return gedcom.Node{
@@ -46,6 +58,18 @@ func nameNode(tag, value string, children ...gedcom.Node) gedcom.Node {
 		Level:    1,
 		Tag:      tag,
 		Value:    value,
+		Children: children,
+	}
+}
+
+// eventNode — конструктор узла события BIRT/DEAT для тестов (прямой
+// дочерний узел level-0 записи, уровень 1): тег передаётся явно
+// (проверка регистронезависимости тега), children — detail-узлы
+// события (DATE, PLAC, AGE и прочие).
+func eventNode(tag string, children ...gedcom.Node) gedcom.Node {
+	return gedcom.Node{
+		Level:    1,
+		Tag:      tag,
 		Children: children,
 	}
 }
@@ -161,16 +185,95 @@ func p190Value(t *testing.T, res *semantic.Resource) string {
 	return lit.Value()
 }
 
+// singleRef — единственное значение свойства-ссылки ресурса как
+// внутренняя ссылка HDM. Тест завершается ошибкой, если свойство
+// отсутствует, дублируется, имеет формат, отличный от semantic.URI,
+// или ссылку не на внутренний ресурс HDM.
+func singleRef(t *testing.T, res *semantic.Resource, predicate semantic.URI) semantic.URI {
+	t.Helper()
+	terms := res.Props(predicate)
+	if len(terms) != 1 {
+		t.Fatalf("ожидалось ровно 1 значение %v, получено %d", predicate, len(terms))
+	}
+	ref, ok := terms[0].(semantic.URI)
+	if !ok {
+		t.Fatalf("значение %v должно быть semantic.URI, получен %T", predicate, terms[0])
+	}
+	if !semantic.IsInternalRef(ref) {
+		t.Errorf("%v = %v не является корректной внутренней ссылкой HDM", predicate, ref)
+	}
+	return ref
+}
+
+// checkEventResource проверяет ресурс события (спецификация §5.4.1):
+// единственный ресурс класса eventClass с двойным классом eventClass +
+// E5 Event, свойство propOnEvent «событие → Person» на событии и
+// обратное свойство propOnPerson «Person → событие» на Person
+// (оба направления, Q-DEV007-4); направление не перепутано. Person
+// берётся из первой связки (детерминированный порядок, DEV-007 §5.4).
+// Возвращает ID события.
+func checkEventResource(t *testing.T, result importer.MapResult,
+	eventClass, propOnEvent, propOnPerson semantic.URI,
+) identity.ID {
+	t.Helper()
+
+	events := resourcesWithClass(result.Resources, eventClass)
+	if len(events) != 1 {
+		t.Fatalf("ожидался 1 ресурс %v, получено %d", eventClass, len(events))
+	}
+	eventID := events[0]
+	event := result.Resources[eventID]
+	if !event.HasClass(eventClass) || !event.HasClass(uriClassEvent) {
+		t.Errorf("событие должно содержать классы %v и E5 Event", eventClass)
+	}
+	if got := len(event.Classes()); got != 2 {
+		t.Errorf("ожидалось 2 класса события (%v + E5), получено %d", eventClass, got)
+	}
+
+	person := result.Resources[result.Links[0].ResourceID]
+	if got := singleRef(t, event, propOnEvent); got != semantic.NewURIRef(person.ID()) {
+		t.Errorf("%v = %v, ожидалась внутренняя ссылка на Person %v", propOnEvent, got, person.ID())
+	}
+	if got := singleRef(t, person, propOnPerson); got != semantic.NewURIRef(eventID) {
+		t.Errorf("%v = %v, ожидалась внутренняя ссылка на событие %v", propOnPerson, got, eventID)
+	}
+	// Направление не перепутано: обратное свойство отсутствует на
+	// событии, прямое — на Person.
+	if terms := event.Props(propOnPerson); len(terms) != 0 {
+		t.Errorf("на событии не ожидается %v, получено %d значений", propOnPerson, len(terms))
+	}
+	if terms := person.Props(propOnEvent); len(terms) != 0 {
+		t.Errorf("на Person не ожидается %v, получено %d значений", propOnEvent, len(terms))
+	}
+	return eventID
+}
+
+// resolverFrom создаёт in-memory Resolver со всеми переданными ресурсами.
+// Нужен для интеграционных проверок доменных проекций (DEV-005 §4.3):
+// ProjectPerson/ProjectEvent разрешают внутренние ссылки между ресурсами
+// через Resolver.
+func resolverFrom(t *testing.T, resources map[identity.ID]*semantic.Resource) *domain.InMemoryResolver {
+	t.Helper()
+	resolver := domain.NewInMemoryResolver()
+	for id, res := range resources {
+		if addErr := resolver.Add(res); addErr != nil {
+			t.Fatalf("Resolver.Add(%s): %v", id, addErr)
+		}
+	}
+	return resolver
+}
+
 // TestMapSingleINDICreatesOnePerson — одна level-0 запись INDI даёт один
 // отдельный ресурс E21 Person; её NAME-дочерний узел даёт отдельный
-// ресурс E41 Appellation (спецификация §5.2), BIRT-узел ресурсов не
-// создаёт.
+// ресурс E41 Appellation (спецификация §5.2); OCCU-узел (не отображается
+// в данной итерации) ресурсов не создаёт. BIRT/DEAT отображаются —
+// см. тесты событий.
 func TestMapSingleINDICreatesOnePerson(t *testing.T) {
 	doc := &gedcom.Document{
 		Records: []gedcom.Node{
 			indi("I1", "INDI", 1,
 				nameNode("NAME", "Ivan /Petrov/"),
-				gedcom.Node{Level: 1, Tag: "BIRT", Line: 3},
+				gedcom.Node{Level: 1, Tag: "OCCU", Line: 3},
 			),
 		},
 	}
@@ -180,7 +283,7 @@ func TestMapSingleINDICreatesOnePerson(t *testing.T) {
 		t.Fatalf("Map: неожиданная ошибка: %v", err)
 	}
 	// Связка на каждый созданный ресурс (DEV-007 §5.4): Person и его
-	// Appellation; BIRT-узел связки не создаёт.
+	// Appellation; OCCU-узел связки не создаёт.
 	if len(result.Links) != 2 {
 		t.Fatalf("ожидалось 2 связки, получено %d", len(result.Links))
 	}
@@ -342,7 +445,7 @@ func TestMapRecordLinkForSingleName(t *testing.T) {
 // TestMapNameRecordLinkOrderAndPaths — связки Appellation создаются в
 // порядке узлов NAME; TreePath использует фактическую позицию узла в
 // record.Children (а не только среди NAME-узлов); позиция записи N —
-// индекс level-0 записи в Document.Records; неотображённые узлы (BIRT,
+// индекс level-0 записи в Document.Records; неотображённые узлы (OCCU,
 // FAM) связок не получают.
 func TestMapNameRecordLinkOrderAndPaths(t *testing.T) {
 	doc := &gedcom.Document{
@@ -350,7 +453,7 @@ func TestMapNameRecordLinkOrderAndPaths(t *testing.T) {
 			{Level: 0, Tag: "FAM", XRef: "F1", Line: 1}, // не отображается
 			indi("I1", "INDI", 3,
 				nameNode("NAME", "Alpha /A/"),               // children[0]
-				gedcom.Node{Level: 1, Tag: "BIRT", Line: 5}, // children[1]: не отображается
+				gedcom.Node{Level: 1, Tag: "OCCU", Line: 5}, // children[1]: не отображается
 				nameNode("NAME", "Beta"),                    // children[2]
 			),
 		},
@@ -611,8 +714,8 @@ func TestMapDoesNotModifyDocument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Map: неожиданная ошибка: %v", err)
 	}
-	if len(result.Resources) != 3 {
-		t.Fatalf("ожидалось 3 ресурса (2 Person + 1 Appellation выборки), получено %d", len(result.Resources))
+	if len(result.Resources) != 4 {
+		t.Fatalf("ожидалось 4 ресурса (2 Person + 1 Appellation + 1 событие рождения выборки), получено %d", len(result.Resources))
 	}
 	if !reflect.DeepEqual(doc, before) {
 		t.Error("Map изменил исходный Document")
@@ -834,7 +937,7 @@ func TestMapPersonWithoutNameHasNoP1(t *testing.T) {
 	doc := &gedcom.Document{
 		Records: []gedcom.Node{
 			indi("I1", "INDI", 1,
-				gedcom.Node{Level: 1, Tag: "BIRT", Line: 2},
+				gedcom.Node{Level: 1, Tag: "OCCU", Line: 2},
 			),
 		},
 	}
@@ -846,7 +949,7 @@ func TestMapPersonWithoutNameHasNoP1(t *testing.T) {
 	if len(result.Resources) != 1 {
 		t.Fatalf("ожидался 1 ресурс (Person), получено %d", len(result.Resources))
 	}
-	// Единственная связка — на Person: неотображённые узлы (BIRT)
+	// Единственная связка — на Person: неотображённые узлы (OCCU)
 	// связок не получают (DEV-007 §5.4).
 	if len(result.Links) != 1 {
 		t.Fatalf("ожидалась 1 связка (Person), получено %d", len(result.Links))
@@ -1017,5 +1120,494 @@ func TestMapGraphConsumableByProjectPerson(t *testing.T) {
 		if app.ID().IsZero() {
 			t.Errorf("Names()[%d]: нулевой ID Appellation", i)
 		}
+	}
+}
+
+// TestMapBirthCreatesBirthEvent — узел BIRT порождает ресурс события
+// рождения (спецификация §5.4.1): двойной класс E67 Birth + E5 Event,
+// свойство P98 «событие → Person» на событии и обратное свойство P98i
+// «Person → событие» на Person (оба направления, Q-DEV007-4).
+func TestMapBirthCreatesBirthEvent(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				nameNode("NAME", "Ivan /Petrov/"),
+				eventNode("BIRT"),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 3 {
+		t.Fatalf("ожидалось 3 ресурса (Person + Appellation + Birth), получено %d", len(result.Resources))
+	}
+	if len(result.Links) != 3 {
+		t.Fatalf("ожидалось 3 связки, получено %d", len(result.Links))
+	}
+	eventID := checkEventResource(t, result, uriClassBirth, uriPropBroughtIntoLife, uriPropWasBorn)
+	if result.Links[2].ResourceID != eventID {
+		t.Errorf("третья связка указывает на %v, ожидалось событие %v", result.Links[2].ResourceID, eventID)
+	}
+}
+
+// TestMapDeathCreatesDeathEvent — узел DEAT порождает ресурс события
+// смерти (спецификация §5.4.1): двойной класс E69 Death + E5 Event,
+// свойство P100 «событие → Person» на событии и обратное свойство
+// P100i «Person → событие» на Person. Смерть не «переодевается»
+// в рождение.
+func TestMapDeathCreatesDeathEvent(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				nameNode("NAME", "Ivan /Petrov/"),
+				eventNode("DEAT",
+					gedcom.Node{Level: 2, Tag: "DATE", Value: "1 JAN 1901", Line: 3},
+				),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 3 {
+		t.Fatalf("ожидалось 3 ресурса (Person + Appellation + Death), получено %d", len(result.Resources))
+	}
+	eventID := checkEventResource(t, result, uriClassDeath, uriPropWasDeathOf, uriPropDiedIn)
+	event := result.Resources[eventID]
+	if event.HasClass(uriClassBirth) {
+		t.Error("событие смерти не должно содержать класс E67 Birth")
+	}
+	person := result.Resources[result.Links[0].ResourceID]
+	if terms := person.Props(uriPropWasBorn); len(terms) != 0 {
+		t.Errorf("у Person без BIRT не ожидается P98i, получено %d значений", len(terms))
+	}
+}
+
+// TestMapEventTagsCaseInsensitive — теги событий распознаются
+// регистронезависимо (GEDCOM 5.5.1): birt и DeAt дают те же проекции,
+// что BIRT и DEAT.
+func TestMapEventTagsCaseInsensitive(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				eventNode("birt"),
+				eventNode("DeAt"),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 3 || len(result.Links) != 3 {
+		t.Fatalf("ожидалось 3 ресурса и 3 связки, получено %d и %d", len(result.Resources), len(result.Links))
+	}
+	if births := resourcesWithClass(result.Resources, uriClassBirth); len(births) != 1 {
+		t.Errorf("ожидался 1 ресурс E67 Birth (тег birt), получено %d", len(births))
+	}
+	if deaths := resourcesWithClass(result.Resources, uriClassDeath); len(deaths) != 1 {
+		t.Errorf("ожидался 1 ресурс E69 Death (тег DeAt), получено %d", len(deaths))
+	}
+	person := result.Resources[result.Links[0].ResourceID]
+	if got := len(person.Props(uriPropWasBorn)); got != 1 {
+		t.Errorf("ожидалось 1 значение P98i (тег birt), получено %d", got)
+	}
+	if got := len(person.Props(uriPropDiedIn)); got != 1 {
+		t.Errorf("ожидалось 1 значение P100i (тег DeAt), получено %d", got)
+	}
+}
+
+// TestMapEventOrderInterleavedWithNames — порядок связок и значений
+// свойств на Person совпадает с порядком узлов в исходном дереве:
+// события чередуются с Appellation в порядке record.Children
+// (DEV-007 §5.4; спецификация §5.2, §5.4.1).
+func TestMapEventOrderInterleavedWithNames(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				nameNode("NAME", "Alpha /A/"), // children[0]
+				eventNode("BIRT"),             // children[1]
+				eventNode("DEAT"),             // children[2]
+				nameNode("NAME", "Beta /B/"),  // children[3]
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 5 || len(result.Links) != 5 {
+		t.Fatalf("ожидалось 5 ресурсов и 5 связок, получено %d и %d", len(result.Resources), len(result.Links))
+	}
+
+	// Связки следуют порядку узлов record.Children: Person,
+	// Appellation, Birth, Death, Appellation (DEV-007 §5.4).
+	wantPaths := []string{
+		"records[0]",
+		"records[0]/children[0]",
+		"records[0]/children[1]",
+		"records[0]/children[2]",
+		"records[0]/children[3]",
+	}
+	wantClasses := []semantic.URI{
+		uriClassPerson, uriClassAppellation, uriClassBirth, uriClassDeath, uriClassAppellation,
+	}
+	for i, link := range result.Links {
+		if link.TreePath != wantPaths[i] {
+			t.Errorf("связка %d: TreePath = %q, ожидался %q", i, link.TreePath, wantPaths[i])
+		}
+		if res := result.Resources[link.ResourceID]; res == nil || !res.HasClass(wantClasses[i]) {
+			t.Errorf("связка %d: ресурс не содержит класс %v", i, wantClasses[i])
+		}
+	}
+
+	// Порядок значений свойств на Person совпадает с порядком узлов:
+	// P1 — по порядку NAME, P98i/P100i — по порядку событий (Props
+	// возвращает значения в порядке вставки).
+	person := result.Resources[result.Links[0].ResourceID]
+	p1 := person.Props(uriPropIsIdentifiedBy)
+	if len(p1) != 2 {
+		t.Fatalf("ожидалось 2 значения P1, получено %d", len(p1))
+	}
+	if ref, ok := p1[0].(semantic.URI); !ok || ref != semantic.NewURIRef(result.Links[1].ResourceID) {
+		t.Errorf("P1[0] = %v, ожидалась ссылка на Appellation из связки 1", p1[0])
+	}
+	if ref, ok := p1[1].(semantic.URI); !ok || ref != semantic.NewURIRef(result.Links[4].ResourceID) {
+		t.Errorf("P1[1] = %v, ожидалась ссылка на Appellation из связки 4", p1[1])
+	}
+	if got := singleRef(t, person, uriPropWasBorn); got != semantic.NewURIRef(result.Links[2].ResourceID) {
+		t.Errorf("P98i = %v, ожидалась ссылка на событие из связки 2", got)
+	}
+	if got := singleRef(t, person, uriPropDiedIn); got != semantic.NewURIRef(result.Links[3].ResourceID) {
+		t.Errorf("P100i = %v, ожидалась ссылка на событие из связки 3", got)
+	}
+}
+
+// TestMapMultipleBirthsCreateSeparateEvents — несколько BIRT у одного
+// INDI (аномалия исходных данных): каждый узел создаёт свой ресурс и
+// связки, ничего не отбрасывается (спецификация §5.4.1;
+// AGENTS.md §14.11 — слияние запрещено).
+func TestMapMultipleBirthsCreateSeparateEvents(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				eventNode("BIRT", gedcom.Node{Level: 2, Tag: "DATE", Value: "12 OCT 1837", Line: 3}),
+				eventNode("BIRT", gedcom.Node{Level: 2, Tag: "DATE", Value: "13 OCT 1837", Line: 5}),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 3 || len(result.Links) != 3 {
+		t.Fatalf("ожидалось 3 ресурса и 3 связки, получено %d и %d", len(result.Resources), len(result.Links))
+	}
+	births := resourcesWithClass(result.Resources, uriClassBirth)
+	if len(births) != 2 {
+		t.Fatalf("ожидалось 2 ресурса E67 Birth (слияние повторов?), получено %d", len(births))
+	}
+	if births[0] == births[1] {
+		t.Fatal("оба BIRT-узла получили один ресурс")
+	}
+
+	// На Person два значения P98i в порядке узлов; обе ссылки ведут
+	// на различные события.
+	person := result.Resources[result.Links[0].ResourceID]
+	p98i := person.Props(uriPropWasBorn)
+	if len(p98i) != 2 {
+		t.Fatalf("ожидалось 2 значения P98i, получено %d", len(p98i))
+	}
+	for i, term := range p98i {
+		ref, ok := term.(semantic.URI)
+		if !ok {
+			t.Fatalf("P98i[%d]: значение должно быть semantic.URI, получен %T", i, term)
+		}
+		if ref != semantic.NewURIRef(result.Links[i+1].ResourceID) {
+			t.Errorf("P98i[%d] = %v, ожидалась ссылка на событие из связки %d (порядок)", i, ref, i+1)
+		}
+	}
+	if result.Links[1].TreePath != "records[0]/children[0]" ||
+		result.Links[2].TreePath != "records[0]/children[1]" {
+		t.Errorf("TreePath связок событий: %q и %q, ожидались records[0]/children[0] и records[0]/children[1]",
+			result.Links[1].TreePath, result.Links[2].TreePath)
+	}
+}
+
+// TestMapEventDetailNodesNotInterpreted — detail-узлы события (DATE,
+// PLAC, AGE и прочие) не интерпретируются и не порождают ресурсов:
+// у события ровно 2 класса и одно свойство P98; место события (P7),
+// тип (P2/E61) и временной интервал не создаются (спецификация
+// §5.4.1, §5.6, §6). Detail-узлы сохраняются в исходном дереве.
+func TestMapEventDetailNodesNotInterpreted(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				eventNode("BIRT",
+					gedcom.Node{Level: 2, Tag: "DATE", Value: "12 OCT 1837", Line: 3},
+					gedcom.Node{Level: 2, Tag: "PLAC", Value: "Moscow", Line: 4},
+					gedcom.Node{Level: 2, Tag: "AGE", Value: "21", Line: 5},
+				),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	// Только Person и событие: DATE, PLAC и AGE ресурсов не порождают.
+	if len(result.Resources) != 2 {
+		t.Fatalf("ожидалось 2 ресурса (Person + событие), получено %d", len(result.Resources))
+	}
+	births := resourcesWithClass(result.Resources, uriClassBirth)
+	if len(births) != 1 {
+		t.Fatalf("ожидался 1 ресурс E67 Birth, получено %d", len(births))
+	}
+	event := result.Resources[births[0]]
+	if got := len(event.Classes()); got != 2 {
+		t.Errorf("ожидалось 2 класса события (E67 + E5), получено %d", got)
+	}
+	if got := len(event.Props(uriPropBroughtIntoLife)); got != 1 {
+		t.Errorf("ожидалось 1 значение P98, получено %d", got)
+	}
+
+	// Исходное дерево не изменено: detail-узлы остались у BIRT-узла
+	// со своими значениями (спецификация §5.4.1: сохранение
+	// исходного содержимого).
+	birt := doc.Records[0].Children[0]
+	if len(birt.Children) != 3 {
+		t.Fatalf("detail-узлы BIRT потеряны: получено %d", len(birt.Children))
+	}
+	for i, want := range []string{"12 OCT 1837", "Moscow", "21"} {
+		if got := birt.Children[i].Value; got != want {
+			t.Errorf("detail-узел BIRT[%d] = %q, ожидалось %q", i, got, want)
+		}
+	}
+}
+
+// TestMapEventNodeLevelNotOneNotMapped — узел с уровнем ≠ 1 не является
+// прямым дочерним узлом level-0 записи и не отображается: BIRT
+// уровнем 2 ресурса события не создаёт.
+func TestMapEventNodeLevelNotOneNotMapped(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				gedcom.Node{Level: 2, Tag: "BIRT", Line: 2}, // уровень ≠ 1
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 1 || len(result.Links) != 1 {
+		t.Fatalf("ожидался 1 ресурс и 1 связка (Person), получено %d и %d", len(result.Resources), len(result.Links))
+	}
+	person := result.Resources[result.Links[0].ResourceID]
+	if terms := person.Props(uriPropWasBorn); len(terms) != 0 {
+		t.Errorf("BIRT уровнем ≠ 1 не отображается, P98i не ожидается, получено %d значений", len(terms))
+	}
+}
+
+// TestMapEventUnderFAMNotMapped — узел события внутри не-INDI записи
+// (FAM) не отображается: в данной итерации отображаются только
+// дочерние узлы level-0 записей INDI (спецификация §5.1; события FAM —
+// последующие итерации, §5.4.2).
+func TestMapEventUnderFAMNotMapped(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			{
+				Level: 0, Tag: "FAM", XRef: "F1", Line: 1,
+				Children: []gedcom.Node{{Level: 1, Tag: "BIRT", Line: 2}},
+			},
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 0 || len(result.Links) != 0 {
+		t.Errorf("ожидалось 0 ресурсов и 0 связок для FAM, получено %d и %d",
+			len(result.Resources), len(result.Links))
+	}
+}
+
+// TestMapPersonWithoutEventHasNoP98i — отсутствие BIRT/DEAT-узлов
+// оставляет Person без P98i/P100i: события не выдумываются
+// (спецификация §5.4.1: основание для события — структура события
+// в исходном дереве).
+func TestMapPersonWithoutEventHasNoP98i(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1, nameNode("NAME", "Ivan /Petrov/")),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	person := result.Resources[result.Links[0].ResourceID]
+	if terms := person.Props(uriPropWasBorn); len(terms) != 0 {
+		t.Errorf("без BIRT-узлов P98i не ожидается, получено %d значений", len(terms))
+	}
+	if terms := person.Props(uriPropDiedIn); len(terms) != 0 {
+		t.Errorf("без DEAT-узлов P100i не ожидается, получено %d значений", len(terms))
+	}
+}
+
+// TestMapEventsNotSharedBetweenPersons — разные Person не разделяют
+// события: каждый BIRT-узел создаёт событие, связанное свойством P98
+// только со своим владельцем (AGENTS.md §14.11).
+func TestMapEventsNotSharedBetweenPersons(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1, eventNode("BIRT")),
+			indi("I2", "INDI", 4, eventNode("BIRT")),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 4 {
+		t.Fatalf("ожидалось 4 ресурса (2 Person + 2 события), получено %d", len(result.Resources))
+	}
+	births := resourcesWithClass(result.Resources, uriClassBirth)
+	if len(births) != 2 {
+		t.Fatalf("ожидалось 2 ресурса E67 Birth, получено %d", len(births))
+	}
+	if births[0] == births[1] {
+		t.Fatal("оба Person разделяют одно событие рождения")
+	}
+
+	// Раскладка связок: [0] Person I1, [1] Birth I1, [2] Person I2,
+	// [3] Birth I2. События не смешиваются между записями.
+	for _, idx := range []int{0, 2} {
+		person := result.Resources[result.Links[idx].ResourceID]
+		eventRes := result.Resources[result.Links[idx+1].ResourceID]
+		if got := singleRef(t, eventRes, uriPropBroughtIntoLife); got != semantic.NewURIRef(person.ID()) {
+			t.Errorf("связка %d: P98 события ведёт не на своего владельца", idx)
+		}
+		if got := singleRef(t, person, uriPropWasBorn); got != semantic.NewURIRef(eventRes.ID()) {
+			t.Errorf("связка %d: P98i Person ведёт не на своё событие", idx)
+		}
+	}
+}
+
+// TestMapMultipleBirthsExceedPersonProjection — ограничение минимальной
+// проекции (спецификация §5.4.1, DEV-005 §6.3): при нескольких BIRT у
+// одного INDI маппер создаёт все события (данные не теряются), но поле
+// события рождения в модели проекции Person одиночное — ProjectPerson
+// отклоняет Person с несколькими значениями P98i ошибкой CodeInvalid
+// (молчаливый выбор первого значения не допускается).
+func TestMapMultipleBirthsExceedPersonProjection(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				eventNode("BIRT"),
+				eventNode("BIRT"),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+	if len(result.Resources) != 3 {
+		t.Fatalf("ожидалось 3 ресурса (Person + 2 события), получено %d", len(result.Resources))
+	}
+
+	resolver := resolverFrom(t, result.Resources)
+
+	personRes := result.Resources[result.Links[0].ResourceID]
+	_, projErr := domain.ProjectPerson(personRes, profile.Base(), resolver)
+	if projErr == nil {
+		t.Fatal("ожидалась ошибка ProjectPerson при нескольких значениях P98i")
+	}
+	if !domainerrors.IsCode(projErr, domainerrors.CodeInvalid) {
+		t.Errorf("код ошибки = %v, ожидался CodeInvalid", projErr)
+	}
+}
+
+// TestMapGraphConsumableByProjectPersonWithEvents — интеграционная
+// проверка (DEV-007 §8.2, DEV-008 S1.2.3): ресурсы событий импортёра
+// совместимы с доменными проекциями — Person из Map проецируется с
+// ссылками BirthEvent/DeathEvent на созданные события, а ресурс
+// события проецируется через ProjectEvent (двойного класса E67+E5
+// достаточно: проекция требует класс E5 Event). DATE/PLAC не
+// интерпретируются: у события нет типов (P2) и временного интервала
+// (P4).
+func TestMapGraphConsumableByProjectPersonWithEvents(t *testing.T) {
+	doc := &gedcom.Document{
+		Records: []gedcom.Node{
+			indi("I1", "INDI", 1,
+				nameNode("NAME", "Иван /Петров/"),
+				eventNode("BIRT",
+					gedcom.Node{Level: 2, Tag: "DATE", Value: "12 OCT 1837", Line: 3},
+					gedcom.Node{Level: 2, Tag: "PLAC", Value: "Москва", Line: 4},
+				),
+				eventNode("DEAT"),
+			),
+		},
+	}
+
+	result, err := (importer.Mapper{}).Map(doc)
+	if err != nil {
+		t.Fatalf("Map: неожиданная ошибка: %v", err)
+	}
+
+	resolver := resolverFrom(t, result.Resources)
+
+	personRes := result.Resources[result.Links[0].ResourceID]
+	person, projErr := domain.ProjectPerson(personRes, profile.Base(), resolver)
+	if projErr != nil {
+		t.Fatalf("ProjectPerson: %v", projErr)
+	}
+
+	births := resourcesWithClass(result.Resources, uriClassBirth)
+	deaths := resourcesWithClass(result.Resources, uriClassDeath)
+	if len(births) != 1 || len(deaths) != 1 {
+		t.Fatalf("ожидалось по 1 событию Birth/Death, получено %d и %d", len(births), len(deaths))
+	}
+	birth := person.BirthEvent()
+	if birth == nil || birth.ID() != births[0] {
+		t.Errorf("BirthEvent() = %v, ожидалась ссылка на событие %v", birth, births[0])
+	}
+	death := person.DeathEvent()
+	if death == nil || death.ID() != deaths[0] {
+		t.Errorf("DeathEvent() = %v, ожидалась ссылка на событие %v", death, deaths[0])
+	}
+
+	// Ресурс события проецируется через ProjectEvent: двойной класс
+	// E67+E5 достаточен (требуется класс E5 Event).
+	eventProj, projErr := domain.ProjectEvent(result.Resources[births[0]], profile.Base(), resolver)
+	if projErr != nil {
+		t.Fatalf("ProjectEvent: %v", projErr)
+	}
+	if eventProj.ID() != births[0] {
+		t.Errorf("ProjectEvent().ID() = %v, ожидалось %v", eventProj.ID(), births[0])
+	}
+	if got := len(eventProj.Types()); got != 0 {
+		t.Errorf("ожидалось 0 типов события, получено %d", got)
+	}
+	if eventProj.TimeSpan() != nil {
+		t.Error("ожидался nil временного интервала (DATE не интерпретируется)")
+	}
+	if got := len(eventProj.Participants()); got != 0 {
+		t.Errorf("ожидалось 0 участников, получено %d", got)
 	}
 }
