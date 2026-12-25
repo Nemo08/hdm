@@ -11,7 +11,10 @@ import (
 )
 
 // Тесты bootstrap-политики кодировок, декодеров и разбивки на строки
-// (DEV-007 §8.5; спецификация gedcom-mapping §2.5, §7.3; DEV-008 review fix 001).
+// (DEV-007 §8.5; спецификация gedcom-mapping §2.5, §7.3; DEV-008 review fix
+// 001, 002: R1 — объявление только из ветки HEAD; R2 — сохранение ведущих
+// пробелов; R3 — непрозрачный режим без побайтовой разрезки UTF-16; R4 —
+// матрица конфликтов BOM и объявления).
 
 // utf16LEBytes кодирует строку в байты UTF-16 little-endian.
 func utf16LEBytes(s string) []byte {
@@ -65,7 +68,9 @@ func TestSelectDecoder(t *testing.T) {
 		{"UTF-8 + UTF-16 BOM", "UTF-8", true, bomUTF16BE, modeUTF8, 1, "конфликтует"},
 		{"ASCII + UTF-16 BOM", "ASCII", true, bomUTF16LE, modeASCII, 1, "конфликтует"},
 		{"UTF-8 + UTF-8 BOM", "UTF-8", true, bomUTF8, modeUTF8, 0, ""},
-		{"ANSEL + UTF-8 BOM", "ANSEL", true, bomUTF8, modeANSEL, 0, ""},
+		{"ANSEL + UTF-8 BOM", "ANSEL", true, bomUTF8, modeANSEL, 1, "конфликтует"},
+		{"ASCII + UTF-8 BOM", "ASCII", true, bomUTF8, modeASCII, 1, "конфликтует"},
+		{"UNICODE + UTF-8 BOM", "UNICODE", true, bomUTF8, modeOpaque, 1, "конфликтует"},
 		{"неизвестное значение", "LATIN1", true, bomNone, modeOpaque, 1, "неизвестное значение"},
 		{"тег без значения", "", true, bomNone, modeOpaque, 1, "без значения"},
 	}
@@ -93,6 +98,10 @@ func TestSelectDecoder(t *testing.T) {
 	}
 }
 
+// TestFindCharDeclaration — поиск объявления HEAD.CHAR (review fix 002 R1):
+// объявление принимается только из непосредственной ветки начальной записи
+// HEAD (уровень 1, точный токен CHAR, обязательный разделитель-пробел,
+// граница тега); в последующих записях объявление не ищется.
 func TestFindCharDeclaration(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -100,22 +109,39 @@ func TestFindCharDeclaration(t *testing.T) {
 		want  string
 		found bool
 	}{
+		// Базовое распознавание ветки HEAD.
 		{"ASCII стандартный", []byte("0 HEAD\r\n1 CHAR ANSEL\r\n0 TRLR\r\n"), "ANSEL", true},
 		{"регистронезависимо", []byte("0 head\r\n1 char aNsEl\r\n"), "ANSEL", true},
-		{"ведущие пробелы", []byte("  1 CHAR UTF-8\r\n"), "UTF-8", true},
-		{"табуляция и двухзначный уровень", []byte("\t12\tCHAR ASCII\r\n"), "ASCII", true},
-		{"значение в конце потока без терминатора", []byte("1 CHAR ANSEL"), "ANSEL", true},
-		{"первое совпадение побеждает", []byte("1 CHAR ANSEL\r\n1 CHAR UTF-8\r\n"), "ANSEL", true},
-		{"токен — первое слово", []byte("1 CHAR ANSEL extra\r\n"), "ANSEL", true},
+		{"ведущие пробелы", []byte("0 HEAD\r\n  1 CHAR UTF-8\r\n"), "UTF-8", true},
+		{"значение в конце потока без терминатора", []byte("0 HEAD\r\n1 CHAR ANSEL"), "ANSEL", true},
+		{"первое совпадение побеждает", []byte("0 HEAD\r\n1 CHAR ANSEL\r\n1 CHAR UTF-8\r\n"), "ANSEL", true},
+		{"токен — первое слово", []byte("0 HEAD\r\n1 CHAR ANSEL extra\r\n"), "ANSEL", true},
 		{"тег без значения", []byte("0 HEAD\r\n1 CHAR\r\n0 TRLR\r\n"), "", true},
+		{"пробел после тега HEAD", []byte("0 HEAD \r\n1 CHAR UTF-8\r\n"), "UTF-8", true},
+		{"значение после тега HEAD", []byte("0 HEAD junk\r\n1 CHAR UTF-8\r\n"), "UTF-8", true},
+		// R1: объявление только из непосредственной ветки HEAD.
+		{"HEAD нет", []byte("1 CHAR UTF-8\r\n0 TRLR\r\n"), "", false},
+		{"CHAR до HEAD не рассматривается", []byte("1 CHAR UTF-8\r\n0 HEAD\r\n1 NAME John\r\n"), "", false},
+		{"CHAR в последующей записи после блока HEAD", []byte("0 HEAD\r\n1 NAME John\r\n0 @I1@ INDI\r\n1 CHAR UTF-8\r\n"), "", false},
+		{"уровень 2 в HEAD — не объявление", []byte("0 HEAD\r\n2 CHAR UTF-8\r\n0 TRLR\r\n"), "", false},
+		{"CHAR внутри NOTE-продолжения", []byte("0 HEAD\r\n1 NOTE text\r\n2 CONT 1 CHAR UTF-8\r\n"), "", false},
+		{"CHAR внутри записи INDI", []byte("0 @I1@ INDI\r\n1 CHAR UTF-8\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		// R1: точный токен, разделитель и граница тега.
+		{"CHARX — граница тега", []byte("0 HEAD\r\n1 CHARX UTF-8\r\n"), "", false},
+		{"CHARUTF-8 — нет разделителя", []byte("0 HEAD\r\n1 CHARUTF-8\r\n"), "", false},
+		{"HEADX — не HEAD", []byte("0 HEADX\r\n1 CHAR UTF-8\r\n"), "", false},
+		{"двухзначный уровень — не объявление", []byte("0 HEAD\r\n12 CHAR ASCII\r\n"), "", false},
+		{"табуляция вместо разделителя", []byte("0 HEAD\r\n1\tCHAR ASCII\r\n"), "", false},
 		{"три цифры уровня — не объявление", []byte("100 CHAR ANSEL\r\n"), "", false},
-		{"CHAR не в начале строки", []byte("0 HEAD\r\n1 NOTE see CHAR ANSEL\r\n"), "", false},
 		{"CHAR без уровня", []byte("0 HEAD\r\n CHAR ANSEL\r\n"), "", false},
+		{"CHAR не в начале строки", []byte("0 HEAD\r\n1 NOTE see CHAR ANSEL\r\n"), "", false},
 		{"пустой поток", []byte(""), "", false},
+		// Байтовые формы UTF-16 и BOM.
 		{"UTF-16 LE без BOM", utf16LEBytes("0 HEAD\r\n1 CHAR ANSEL\r\n0 TRLR\r\n"), "ANSEL", true},
-		{"UTF-16 LE с BOM", append([]byte{0xFF, 0xFE}, utf16LEBytes("1 CHAR UNICODE\r\n")...), "UNICODE", true},
+		{"UTF-16 LE с BOM", append([]byte{0xFF, 0xFE}, utf16LEBytes("0 HEAD\r\n1 CHAR UNICODE\r\n")...), "UNICODE", true},
+		{"UTF-16 BE без BOM", utf16BEBytes("0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
 		{"UTF-16 BE с BOM", append([]byte{0xFE, 0xFF}, utf16BEBytes("0 HEAD\r\n1 CHAR ANSEL\r\n")...), "ANSEL", true},
-		{"UTF-8 BOM перед первой строкой", append([]byte{0xEF, 0xBB, 0xBF}, []byte("1 CHAR UTF-8\r\n")...), "UTF-8", true},
+		{"UTF-8 BOM перед первой строкой", append([]byte{0xEF, 0xBB, 0xBF}, []byte("0 HEAD\r\n1 CHAR UTF-8\r\n")...), "UTF-8", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -166,16 +192,16 @@ func TestBOMPolicy(t *testing.T) {
 		if len(diags) != 1 || diags[0].Category != diagnostics.CategoryEncoding || diags[0].Line != 0 {
 			t.Fatalf("диагностика = %v, ожидалась одна error категории 2 с Line=0", diags)
 		}
-		if len(lines) != 4 {
-			t.Fatalf("строк = %d, ожидалось 4", len(lines))
+		// R3: без надёжно известной кодировки границы строк не угадываются —
+		// весь поток сохраняется одним непрозрачным блоком без потерь.
+		if len(lines) != 1 {
+			t.Fatalf("строк = %d, ожидался 1 блок всего потока", len(lines))
 		}
-		for _, ln := range lines {
-			if ln.raw == nil || ln.value != "" {
-				t.Errorf("строка %d: непрозрачный режим требует raw != nil и пустого value", ln.number)
-			}
+		if lines[0].number != wholeStreamNumber {
+			t.Errorf("номер блока = %d, ожидался %d", lines[0].number, wholeStreamNumber)
 		}
-		if string(lines[2].raw) != "1 NAME тест" {
-			t.Errorf("raw строки 3 = %q, ожидалось %q", lines[2].raw, "1 NAME тест")
+		if lines[0].value != "" || string(lines[0].raw) != string(body) {
+			t.Errorf("блок = (raw=%q, value=%q), ожидалось весь поток без потерь", lines[0].raw, lines[0].value)
 		}
 		assertNoFFFD(t, lines)
 	})
@@ -237,22 +263,56 @@ func TestBOMPolicy(t *testing.T) {
 			t.Error("первая строка должна провалить декодирование (raw != nil)")
 		}
 	})
+}
 
-	t.Run("UTF-8 BOM при объявлении ANSEL: не поглощается, первая строка проваливается", func(t *testing.T) {
-		body := []byte("0 HEAD\r\n1 CHAR ANSEL\r\n1 NAME John\r\n")
+// checkUTF8BOMConflict проверяет сценарий R4: UTF-8 BOM при явном объявлении
+// ANSEL/ASCII — объявление не переопределяется, байты BOM не поглощаются и
+// остаются в данных: потоковая диагностика о конфликте плюс сбой декодирования
+// первой строки (байты BOM уходят в Raw).
+func checkUTF8BOMConflict(t *testing.T, charDecl string) {
+	t.Helper()
+	body := []byte("0 HEAD\r\n1 CHAR " + charDecl + "\r\n1 NAME John\r\n")
+	data := append([]byte{0xEF, 0xBB, 0xBF}, body...)
+	lines, diags := decodeTransmission(data)
+	if len(diags) < 2 || diags[0].Line != 0 || !strings.Contains(diags[0].Message, "конфликтует") {
+		t.Fatalf("диагностика = %v, ожидалась потоковая о конфликте плюс построчная", diags)
+	}
+	if lines[0].raw == nil || lines[0].raw[0] != 0xEF {
+		t.Errorf("строка 1 должна сохранить байты BOM в raw, получено raw=%v", lines[0].raw)
+	}
+	if !hasLineDiag(diags, 1) {
+		t.Errorf("ожидалась построчная диагностика строки 1: %v", diags)
+	}
+}
+
+// TestBOMDeclarationConflict — матрица несовпадений BOM и объявления HEAD.CHAR
+// (review fix 002 R4): объявление не переопределяется BOM-ом, байты BOM не
+// поглощаются и остаются в данных потока.
+func TestBOMDeclarationConflict(t *testing.T) {
+	t.Run("UTF-8 BOM при объявлении ANSEL: конфликт, BOM в данных, первая строка проваливается", func(t *testing.T) {
+		checkUTF8BOMConflict(t, "ANSEL")
+	})
+
+	t.Run("ASCII + UTF-8 BOM: конфликт, BOM в данных, первая строка проваливается", func(t *testing.T) {
+		checkUTF8BOMConflict(t, "ASCII")
+	})
+
+	t.Run("UNICODE + UTF-8 BOM: непрозрачно, поток без потерь", func(t *testing.T) {
+		// Порядок байтов UTF-16 по UTF-8 BOM не определяется: объявление не
+		// переопределяется, поток сохраняется одним непрозрачным блоком.
+		body := utf16LEBytes("0 HEAD\r\n1 CHAR UNICODE\r\n1 NAME John\r\n")
 		data := append([]byte{0xEF, 0xBB, 0xBF}, body...)
 		lines, diags := decodeTransmission(data)
-		for _, d := range diags {
-			if d.Line == 0 {
-				t.Errorf("потоковая диагностика не ожидается (BOM проявляется в первой строке): %v", d)
-			}
+		if len(diags) != 1 || diags[0].Line != 0 || !strings.Contains(diags[0].Message, "конфликтует") {
+			t.Fatalf("диагностика = %v, ожидалась одна потоковая о конфликте", diags)
 		}
-		if lines[0].raw == nil || lines[0].raw[0] != 0xEF {
-			t.Errorf("строка 1 должна сохранить байты BOM в raw, получено raw=%v", lines[0].raw)
+		if len(lines) != 1 || lines[0].number != wholeStreamNumber {
+			t.Fatalf("строк = %d, ожидался 1 блок всего потока", len(lines))
 		}
-		if !hasLineDiag(diags, 1) {
-			t.Errorf("ожидалась построчная диагностика строки 1: %v", diags)
+		if string(lines[0].raw) != string(data) {
+			t.Errorf("блок должен сохранять весь поток без потерь, включая BOM")
 		}
+		assertNoFFFD(t, lines)
 	})
 }
 
@@ -626,12 +686,16 @@ func TestDecodeUTF16(t *testing.T) {
 		})
 	}
 
-	t.Run("ведущие единицы пробела/табула игнорируются", func(t *testing.T) {
-		if v, ok := decodeUTF16(utf16LEBytes(" John"), true); !ok || v != "John" {
-			t.Errorf("ведущий пробел = (%q, %v)", v, ok)
-		}
-		if v, ok := decodeUTF16(utf16LEBytes("\tJohn"), true); !ok || v != "John" {
-			t.Errorf("ведущий таб = (%q, %v)", v, ok)
+	t.Run("ведущие пробел/таб сохраняются (R2)", func(t *testing.T) {
+		// Декодер сохраняет все декодируемые символы строки; разделитель и
+		// обработка значения — зона парсера (спецификация §2.4.1).
+		for _, tt := range []struct{ in, want string }{
+			{" John", " John"},
+			{"\tJohn", "\tJohn"},
+		} {
+			if v, ok := decodeUTF16(utf16LEBytes(tt.in), true); !ok || v != tt.want {
+				t.Errorf("%q = (%q, %v), ожидалось сохранение", tt.in, v, ok)
+			}
 		}
 	})
 
@@ -642,44 +706,25 @@ func TestDecodeUTF16(t *testing.T) {
 	})
 }
 
-func TestTrimLeadingSpace(t *testing.T) {
-	tests := []struct {
-		in   string
-		want string
-	}{
-		{"  abc", "abc"},
-		{"\t\tabc", "abc"},
-		{" \t ab", "ab"},
-		{"abc", "abc"},
-		{"", ""},
-		{"   ", ""},
-		{" a b ", "a b "},
-	}
-	for _, tt := range tests {
-		got := string(trimLeadingSpace([]byte(tt.in)))
-		if got != tt.want {
-			t.Errorf("trimLeadingSpace(%q) = %q, ожидалось %q", tt.in, got, tt.want)
-		}
-	}
-}
-
+// TestOpaqueMode — непрозрачный режим (review fix 002 R3): без надёжно
+// известной кодировки поток сохраняется одним блоком целиком (number =
+// wholeStreamNumber), без ложной структуры строк и побайтовой разрезки.
 func TestOpaqueMode(t *testing.T) {
-	t.Run("CHAR отсутствует: одна потоковая диагностика, все строки непрозрачны", func(t *testing.T) {
+	t.Run("CHAR отсутствует: потоковая диагностика, блок всего потока", func(t *testing.T) {
 		data := []byte("0 HEAD\r\n1 NAME John\r\n0 TRLR\r\n")
 		lines, diags := decodeTransmission(data)
 		if len(diags) != 1 || diags[0].Category != diagnostics.CategoryEncoding ||
 			diags[0].Level != diagnostics.LevelError || diags[0].Line != 0 {
 			t.Fatalf("диагностика = %v, ожидалась одна error категории 2 с Line=0", diags)
 		}
-		if len(lines) != 3 {
-			t.Fatalf("строк = %d, ожидалось 3", len(lines))
+		if len(lines) != 1 {
+			t.Fatalf("строк = %d, ожидался 1 блок всего потока", len(lines))
 		}
-		wantRaw := []string{"0 HEAD", "1 NAME John", "0 TRLR"}
-		for i, w := range wantRaw {
-			if lines[i].raw == nil || string(lines[i].raw) != w || lines[i].value != "" {
-				t.Errorf("строка %d = (raw=%q, value=%q), ожидалось raw=%q value=\"\"",
-					lines[i].number, lines[i].raw, lines[i].value, w)
-			}
+		if lines[0].number != wholeStreamNumber {
+			t.Errorf("номер блока = %d, ожидался %d", lines[0].number, wholeStreamNumber)
+		}
+		if lines[0].value != "" || string(lines[0].raw) != string(data) {
+			t.Errorf("блок = (raw=%q, value=%q), ожидалось весь поток без потерь", lines[0].raw, lines[0].value)
 		}
 		assertNoFFFD(t, lines)
 	})
@@ -690,10 +735,11 @@ func TestOpaqueMode(t *testing.T) {
 		if len(diags) != 1 || !strings.Contains(diags[0].Message, "неизвестное значение") {
 			t.Fatalf("диагностика = %v", diags)
 		}
-		for _, ln := range lines {
-			if ln.raw == nil || ln.value != "" {
-				t.Errorf("строка %d должна быть непрозрачной", ln.number)
-			}
+		if len(lines) != 1 || lines[0].number != wholeStreamNumber || lines[0].value != "" {
+			t.Fatalf("ожидался 1 непрозрачный блок всего потока, получено %+v", lines)
+		}
+		if string(lines[0].raw) != string(data) {
+			t.Errorf("raw = %q, ожидался весь поток без потерь", lines[0].raw)
 		}
 	})
 
@@ -706,19 +752,11 @@ func TestOpaqueMode(t *testing.T) {
 		if len(diags) != 1 || diags[0].Category != diagnostics.CategoryEncoding {
 			t.Fatalf("диагностика = %v", diags)
 		}
-		if string(lines[1].raw) != "1 NAME John" {
-			t.Errorf("raw строки 2 = %q, ожидалось исходное поведение байтов", lines[1].raw)
+		if len(lines) != 1 || lines[0].value != "" {
+			t.Fatalf("ожидался 1 непрозрачный блок всего потока, получено %+v", lines)
 		}
-		if lines[1].value != "" {
-			t.Errorf("значение строки 2 должно быть пустым (декодирования не было)")
-		}
-	})
-
-	t.Run("raw сохраняет ведущие пробелы", func(t *testing.T) {
-		data := []byte("  1 NAME John\r\n")
-		lines, _ := decodeTransmission(data)
-		if string(lines[0].raw) != "  1 NAME John" {
-			t.Errorf("raw = %q, ожидалось с ведущими пробелами", lines[0].raw)
+		if string(lines[0].raw) != string(data) {
+			t.Errorf("raw = %q, ожидалось исходное поведение байтов всего потока", lines[0].raw)
 		}
 	})
 
@@ -728,6 +766,124 @@ func TestOpaqueMode(t *testing.T) {
 			t.Fatalf("lines=%v diags=%v", lines, diags)
 		}
 	})
+}
+
+// TestLeadingWhitespacePreserved — review fix 002 R2: декодер сохраняет все
+// декодируемые символы строки, включая ведущие пробелы/табы; разделитель
+// после тега и обработка значения — зона синтаксического парсера
+// (спецификация §2.4.1).
+func TestLeadingWhitespacePreserved(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		data []byte
+		want []string // ожидаемые значения строк 3..n
+	}{
+		{
+			"ASCII",
+			[]byte("0 HEAD\r\n1 CHAR ASCII\r\n   1 NAME John\r\n\t1 FAMC @F1@\r\n"),
+			[]string{"   1 NAME John", "\t1 FAMC @F1@"},
+		},
+		{
+			"UTF-8",
+			[]byte("0 HEAD\r\n1 CHAR UTF-8\r\n  1 NAME Привет\r\n"),
+			[]string{"  1 NAME Привет"},
+		},
+		{
+			"ANSEL",
+			[]byte("0 HEAD\r\n1 CHAR ANSEL\r\n \t1 NAME " + "\xEA" + "a\r\n"),
+			[]string{" \t1 NAME å"},
+		},
+		{
+			"UTF-16 LE",
+			append([]byte{0xFF, 0xFE}, utf16LEBytes("0 HEAD\r\n1 CHAR UNICODE\r\n  1 NAME Иван\r\n")...),
+			[]string{"  1 NAME Иван"},
+		},
+		{
+			"UTF-16 BE",
+			append([]byte{0xFE, 0xFF}, utf16BEBytes("0 HEAD\r\n1 CHAR UNICODE\r\n  1 NAME Иван\r\n")...),
+			[]string{"  1 NAME Иван"},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lines, diags := decodeTransmission(tt.data)
+			if len(diags) != 0 {
+				t.Fatalf("диагностик = %d: %v", len(diags), diags)
+			}
+			for i, want := range tt.want {
+				if lines[i+2].value != want {
+					t.Errorf("строка %d = %q, ожидалось %q", i+3, lines[i+2].value, want)
+				}
+			}
+		})
+	}
+
+	t.Run("аварийная строка сохраняет ведущие пробелы в raw", func(t *testing.T) {
+		data := []byte("0 HEAD\r\n1 CHAR ASCII\r\n   1 NAME \xFF\r\n")
+		lines, diags := decodeTransmission(data)
+		if len(diags) != 1 || diags[0].Line != 3 {
+			t.Fatalf("диагностика = %v", diags)
+		}
+		if string(lines[2].raw) != "   1 NAME \xFF" {
+			t.Errorf("raw строки 3 = %q, ожидалось сохранение ведущих пробелов", lines[2].raw)
+		}
+	})
+}
+
+// TestOpaqueUTF16NoByteSplit — review fix 002 R3: в непрозрачном режиме UTF-16
+// не разрезается побайтивно (терминаторы — кодовые единицы с NUL-байтами, а
+// порядок байтов неизвестен); поток целиком сохраняется одним блоком без потерь.
+func TestOpaqueUTF16NoByteSplit(t *testing.T) {
+	tests := []struct {
+		name string
+		data []byte
+		msg  string
+	}{
+		{
+			"UTF-16 LE без BOM, HEAD.CHAR=UNICODE",
+			utf16LEBytes("0 HEAD\r\n1 CHAR UNICODE\r\n1 NAME Иван\r\n0 TRLR\r\n"),
+			"порядок байтов не угадывается",
+		},
+		{
+			"UTF-16 BE без BOM, HEAD.CHAR=UNICODE",
+			utf16BEBytes("0 HEAD\r\n1 CHAR UNICODE\r\n1 NAME Иван\r\n0 TRLR\r\n"),
+			"порядок байтов не угадывается",
+		},
+		{
+			"UTF-16 LE без HEAD.CHAR",
+			utf16LEBytes("0 TRLR\r\n1 NAME Иван\r\n"),
+			"не найдено",
+		},
+		{
+			"UTF-16 BE без HEAD.CHAR",
+			utf16BEBytes("0 TRLR\r\n1 NAME Иван\r\n"),
+			"не найдено",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lines, diags := decodeTransmission(tt.data)
+			if len(diags) != 1 || diags[0].Category != diagnostics.CategoryEncoding ||
+				diags[0].Level != diagnostics.LevelError || diags[0].Line != 0 {
+				t.Fatalf("диагностика = %v, ожидалась одна потоковая error категории 2", diags)
+			}
+			if !strings.Contains(diags[0].Message, tt.msg) {
+				t.Errorf("сообщение %q не содержит %q", diags[0].Message, tt.msg)
+			}
+			if len(lines) != 1 {
+				t.Fatalf("строк = %d, ожидался 1 блок всего потока (без побайтовой разрезки)", len(lines))
+			}
+			if lines[0].number != wholeStreamNumber {
+				t.Errorf("номер блока = %d, ожидался %d", lines[0].number, wholeStreamNumber)
+			}
+			if string(lines[0].raw) != string(tt.data) {
+				t.Errorf("блок должен сохранять весь поток без потерь (без побайтовой разрезки UTF-16)")
+			}
+			if lines[0].value != "" {
+				t.Errorf("value должен быть пустым в непрозрачном режиме")
+			}
+			assertNoFFFD(t, lines)
+		})
+	}
 }
 
 func TestDiagnosticsOrderAndNumbering(t *testing.T) {

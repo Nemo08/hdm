@@ -32,15 +32,22 @@ import (
 //     значений: поиск выполняется по сырым байтам до того, как кодировка известна.
 //  3. UNICODE без UTF-16 BOM — порядок байтов не угадывается: непрозрачный режим
 //     + error категории 2.
-//  4. CHAR отсутствует или имеет неизвестное значение — непрозрачный режим
-//     + error категории 2 (без отката к ASCII; строки сохраняются непрозрачно,
-//     пользовательские значения не декодируются как ASCII).
-//  5. UTF-16 BOM при явном объявлении ANSEL/UTF-8/ASCII — объявление не
-//     переопределяется: error категории 2, декодер берётся из объявления, байты
-//     BOM остаются в данных потока (первая строка провалит декодирование, байты
-//     пойдут в Raw). UTF-8 BOM при объявлении, отличном от UTF-8, также не
-//     поглощается: байты BOM остаются в потоке и проявляются как сбой
-//     декодирования первой строки (error категории 2).
+//  4. CHAR отсутствует, не найден в непосредственной ветке HEAD или имеет
+//     неизвестное значение — непрозрачный режим + error категории 2 (без
+//     отката к ASCII; пользовательские значения не декодируются как ASCII).
+//  5. Любое несовпадение BOM и объявления (UTF-16 BOM при ANSEL/UTF-8/ASCII,
+//     UTF-8 BOM при ANSEL/ASCII/UNICODE) — объявление не переопределяется:
+//     error категории 2 уровня потока, байты BOM не поглощаются и остаются
+//     в данных (проявляются как сбой декодирования первой строки, байты уходят
+//     в Raw). Исключение — UTF-8 BOM при UTF-8: поглощается как маркер.
+//  6. Объявление HEAD.CHAR принимается только из непосредственной ветки
+//     начальной записи HEAD: строка уровня 1 с точным токеном CHAR и обязяталь-
+//     ным разделителем-пробелом, до первой строки уровня 0 после HEAD. Обнаружение
+//     уровня/тега — побайтовая структурная эвристика (ASCII и UTF-16 NUL-
+//     чередующиеся формы); граница тега проверяется (пробел/CR/LF/конец потока),
+//     поэтому CHARX и CHARUTF-8 тегом CHAR не считаются. В последующих записях
+//     (после level-0 закрывшей блок HEAD) объявление не ищется. Если HEAD или
+//     его CHAR нельзя надёжно распознать — непрозрачный режим.
 //
 // Сбой декодирования строки в известной кодировке (невалидные байты): Value
 // пусто, байты сохраняются в Raw, диагностика — error категории 2 с номером
@@ -48,10 +55,20 @@ import (
 // строки сохраняются непрозрачно (один диагностический элемент уровня потока).
 //
 // Терминаторы строки (отчёт Q4.3–Q4.4): ровно четыре вида — CR, LF, CRLF,
-// LF+CR; жадное самое длинное совпадение. Ведущие пробелы/табы строки игнорируются
-// при декодировании (Q4.5), но сохраняются в Raw аварийных строк (исходные байты
-// строки, DEV-007 §4.1 п.2). Пустые строки не пропускаются здесь: правило
-// «пустая строка — warning + пропуск» (§2.6) принадлежит разбору (parse.go).
+// LF+CR; жадное самое длинное совпадение. Декодер сохраняет все декодируемые
+// символы строки, включая ведущие пробелы/табы (review fix 002 R2): разделитель
+// после тега и обработка значения — зона синтаксического парсера (спецификация
+// §2.4.1: ровно один пробел после тега — delim, дополнительные ведущие пробелы
+// значения сохраняются как часть значения). Ведущие пробелы также сохраняются
+// в Raw аварийных строк (исходные байты строки, DEV-007 §4.1 п.2). Пустые
+// строки не пропускаются здесь: правило «пустая строка — warning + пропуск»
+// (§2.6) принадлежит разбору (parse.go).
+//
+// Непрозрачный режим (review fix 002 R3): границы строк определяются кодировкой
+// (в UTF-16 терминаторы — кодовые единицы с NUL-байтами), поэтому без надёжно
+// известной кодировки и порядка байтов они ненадёжно определимы. Поток целиком
+// сохраняется одним непрозрачным блоком (number = wholeStreamNumber), без ложной
+// структуры строк и без побайтовой разрезки UTF-16.
 
 const (
 	lfByte    = 0x0A
@@ -81,9 +98,15 @@ const (
 	bomUTF8                   // EF BB BF — UTF-8.
 )
 
+// wholeStreamNumber — номер строки для непрозрачного блока всего потока
+// (review fix 002 R3): в непрозрачном режиме поток не разбивается на строки,
+// поэтому структура строк ложна; 0 — согласованно с Line=0 потоковых
+// диагностик (номера строк 1-based).
+const wholeStreamNumber = 0
+
 // rawLine — строка до декодирования: номер (1-based по физическим строкам
 // потока, пустые строки сохраняют номера) и исходные байты без терминатора
-// (включая ведущие пробелы/табы — они игнорируются только при декодировании).
+// (включая ведущие пробелы/табы — декодер их сохраняет, review fix 002 R2).
 type rawLine struct {
 	number int
 	bytes  []byte
@@ -93,7 +116,9 @@ type rawLine struct {
 // только тогда, когда строка не декодирована (сбой в известной кодировке либо
 // непрозрачный режим); в этом случае value пусто, а исходные байты сохранены
 // в raw. Для корректно декодированных строк raw равен nil (DEV-007 §4.1 п.3:
-// байты корректных строк не дублируются).
+// байты корректных строк не дублируются). В непрозрачном режиме весь поток
+// сохраняется одним блоком с number = wholeStreamNumber (R3): побайтовая
+// разрезка UTF-16 давала бы ложную структуру строк.
 type decodedLine struct {
 	number int
 	value  string
@@ -110,8 +135,22 @@ func decodeTransmission(data []byte) ([]decodedLine, []diagnostics.Item) {
 	decl, found := findCharDeclaration(data)
 	mode, diags := selectDecoder(decl, found, kind)
 
-	// Поглощение BOM только когда оно согласовано с объявлением (политика п.1, п.5):
-	// UTF-16 BOM при UNICODE, UTF-8 BOM при UTF-8. Иначе байты BOM остаются в данных.
+	// Непрозрачный режим (review fix 002 R3): границы строк определяются
+	// кодировкой (в UTF-16 терминаторы — кодовые единицы с NUL-байтами), поэтому
+	// без надёжно известной кодировки и порядка байтов они ненадёжно определимы.
+	// Поток целиком без потерь сохраняется одним непрозрачным блоком, без ложной
+	// структуры строк и без побайтовой разрезки UTF-16.
+	if mode == modeOpaque {
+		if len(data) == 0 {
+			return nil, diags
+		}
+		return []decodedLine{{number: wholeStreamNumber, raw: data}}, diags
+	}
+
+	// Поглощение BOM только когда оно согласовано с объявлением (политика п.1, п.5;
+	// review fix 002 R4): UTF-16 BOM при UNICODE, UTF-8 BOM при UTF-8. Во всех
+	// остальных случаях байты BOM не поглощаются и остаются в данных
+	// (проявляются как сбой декодирования первой строки, байты уходят в Raw).
 	body := data
 	switch {
 	case mode == modeUTF16:
@@ -144,7 +183,9 @@ func decodeTransmission(data []byte) ([]decodedLine, []diagnostics.Item) {
 	return out, diags
 }
 
-// selectDecoder выбирает декодер по объявлению HEAD.CHAR и BOM (политика п.1–5).
+// selectDecoder выбирает декодер по объявлению HEAD.CHAR и BOM (политика п.1–6;
+// review fix 002 R4: любое несовпадение BOM и объявления — потоковая диагностика,
+// объявление не переопределяется, байты BOM не поглощаются).
 func selectDecoder(decl string, found bool, bom bomKind) (decodeMode, []diagnostics.Item) {
 	if !found {
 		return modeOpaque, []diagnostics.Item{{
@@ -154,28 +195,30 @@ func selectDecoder(decl string, found bool, bom bomKind) (decodeMode, []diagnost
 		}}
 	}
 	utf16BOM := bom == bomUTF16LE || bom == bomUTF16BE
+	utf8BOM := bom == bomUTF8
 	switch decl {
 	case "ANSEL":
-		if utf16BOM {
-			return modeANSEL, []diagnostics.Item{{
-				Category: diagnostics.CategoryEncoding,
-				Level:    diagnostics.LevelError,
-				Message:  "UTF-16 BOM конфликтует с объявлением HEAD.CHAR=ANSEL: объявление не переопределено, байты BOM сохранены в потоке",
-			}}
+		if diag, ok := bomConflictDiag("ANSEL", utf16BOM, utf8BOM); ok {
+			return modeANSEL, []diagnostics.Item{diag}
 		}
 		return modeANSEL, nil
 	case "UTF-8":
-		if utf16BOM {
-			return modeUTF8, []diagnostics.Item{{
-				Category: diagnostics.CategoryEncoding,
-				Level:    diagnostics.LevelError,
-				Message:  "UTF-16 BOM конфликтует с объявлением HEAD.CHAR=UTF-8: объявление не переопределено, байты BOM сохранены в потоке",
-			}}
+		// UTF-8 BOM при UTF-8 — единственный согласованный маркер (политика п.1),
+		// поглощается в decodeTransmission; diagnostics не требуется.
+		if diag, ok := bomConflictDiag("UTF-8", utf16BOM, false); ok {
+			return modeUTF8, []diagnostics.Item{diag}
 		}
 		return modeUTF8, nil
 	case "UNICODE":
 		if utf16BOM {
 			return modeUTF16, nil
+		}
+		if utf8BOM {
+			return modeOpaque, []diagnostics.Item{{
+				Category: diagnostics.CategoryEncoding,
+				Level:    diagnostics.LevelError,
+				Message:  "UTF-8 BOM конфликтует с объявлением HEAD.CHAR=UNICODE: объявление не переопределено, поток сохранён непрозрачно (порядок байтов не угадывается)",
+			}}
 		}
 		return modeOpaque, []diagnostics.Item{{
 			Category: diagnostics.CategoryEncoding,
@@ -183,12 +226,8 @@ func selectDecoder(decl string, found bool, bom bomKind) (decodeMode, []diagnost
 			Message:  "HEAD.CHAR=UNICODE без UTF-16 BOM: порядок байтов не угадывается, поток сохранён непрозрачно",
 		}}
 	case "ASCII":
-		if utf16BOM {
-			return modeASCII, []diagnostics.Item{{
-				Category: diagnostics.CategoryEncoding,
-				Level:    diagnostics.LevelError,
-				Message:  "UTF-16 BOM конфликтует с объявлением HEAD.CHAR=ASCII: объявление не переопределено, байты BOM сохранены в потоке",
-			}}
+		if diag, ok := bomConflictDiag("ASCII", utf16BOM, utf8BOM); ok {
+			return modeASCII, []diagnostics.Item{diag}
 		}
 		return modeASCII, nil
 	default:
@@ -204,26 +243,96 @@ func selectDecoder(decl string, found bool, bom bomKind) (decodeMode, []diagnost
 	}
 }
 
+// bomConflictDiag конструирует потоковую диагностику несовпадения BOM и
+// объявления HEAD.CHAR (review fix 002 R4): объявление не переопределяется,
+// байты BOM не поглощаются и остаются в данных потока (проявляются как сбой
+// декодирования первой строки, байты уходят в Raw).
+func bomConflictDiag(decl string, utf16BOM, utf8BOM bool) (diagnostics.Item, bool) {
+	var bomName string
+	switch {
+	case utf16BOM:
+		bomName = "UTF-16"
+	case utf8BOM:
+		bomName = "UTF-8"
+	default:
+		return diagnostics.Item{}, false
+	}
+	return diagnostics.Item{
+		Category: diagnostics.CategoryEncoding,
+		Level:    diagnostics.LevelError,
+		Message:  bomName + " BOM конфликтует с объявлением HEAD.CHAR=" + decl + ": объявление не переопределено, байты BOM сохранены в потоке",
+	}, true
+}
+
 // findCharDeclaration ищет объявление HEAD.CHAR побайтовым регистронезависимым
 // поиском в ASCII- и UTF-16 (NUL-чередующейся) байтовых формах. Это структурное
 // распознавание потока для bootstrap (флаг F-10): поиск идёт по сырым байтам до
-// того, как кодировка известна, и не декодирует значения. Тег распознаётся
-// только в позиции начала строки (isBootstrapLineStart): после терминатора,
-// необязательные ведущие пробелы/табы (Q4.5), уровень из 1–2 цифр, пробел.
-// Побеждает первая подошедшая строка. Эвристика допускает патологические
-// ложные срабатывания (строка внутри значения, совпадающая с шаблоном
-// «уровень+CHAR»): например, NUL-байт сразу после терминатора в ASCII-потоке.
+// того, как кодировка известна, и не декодирует значения.
+//
+// Объявление принимается только из непосредственной ветки начальной записи HEAD
+// (review fix 002 R1), двумя фазами:
+//
+//  1. Первая точная строка «0 HEAD» (уровень 0, обязательный разделитель-пробел,
+//     тег HEAD с границей);
+//  2. Строки уровня 1 внутри блока HEAD — до следующей строки уровня 0 (или конца
+//     потока): уровень ровно «1», обязательный разделитель-пробел, точный токен
+//     CHAR с границей (пробел/CR/LF/конец потока — CHARX и CHARUTF-8 не тег CHAR),
+//     побеждает первая подошедшая строка.
+//
+// В последующих записях объявление не ищется. Если «0 HEAD» или его CHAR нельзя
+// надёжно распознать — объявление не найдено (непрозрачный режим). Эвристика
+// допускает патологические ложные срабатывания (строка внутри значения,
+// совпадающая с шаблоном «уровень+CHAR»): например, NUL-байт сразу после
+// терминатора в ASCII-потоке.
 func findCharDeclaration(data []byte) (string, bool) {
 	_, bomLen := detectBOM(data)
-	for i := 0; i < len(data); i++ {
+	// Фаза 1: первая точная строка «0 HEAD» — начало ветки HEAD.
+	afterHeadTag, ok := findHeadLine(data, bomLen)
+	if !ok {
+		return "", false
+	}
+	// Фаза 2: уровень-1 строки блока HEAD до следующей строки уровня 0.
+	// Сканирование начинается сразу за тегом HEAD: позиции внутри остатка
+	// строки HEAD не являются началами строк (isBootstrapLineStart), поэтому
+	// остаток (разделитель, значение, терминатор) пропускается автоматически.
+	for i := afterHeadTag; i < len(data); i++ {
 		if !isBootstrapLineStart(data, i, bomLen) {
 			continue // Не начало строки.
+		}
+		j := skipLineSpace(data, i)
+		if j >= len(data) {
+			break // Хвост потока — пробелы/табы без терминатора.
+		}
+		if data[j] == '0' {
+			return "", false // Следующая строка уровня 0: блок HEAD закрыт.
 		}
 		if value, ok := matchCharLine(data, i); ok {
 			return value, true
 		}
 	}
+	// Блок HEAD закрыт строкой уровня 0 либо CHAR-строки в блоке нет.
 	return "", false
+}
+
+// findHeadLine ищет первую точную строку «0 HEAD» (уровень 0, обязательный
+// разделитель-пробел, тег HEAD с границей) и возвращает позицию сразу за тегом
+// HEAD. Дальнейший поиск ветки начинается с этой позиции: начало следующей
+// физической строки определяется isBootstrapLineStart, поэтому остаток строки
+// HEAD (разделитель, значение, терминатор) пропускается автоматически — в
+// отличие от поиска терминатора, который не срабатывает на разделителе или
+// значении после тега и на CRLF в UTF-16 LE (терминатор из двух половин).
+func findHeadLine(data []byte, bomLen int) (int, bool) {
+	for i := 0; i < len(data); i++ {
+		if !isBootstrapLineStart(data, i, bomLen) {
+			continue
+		}
+		tag, afterTag, ok := matchLevelTagLine(data, i, '0', "HEAD")
+		if !ok || tag != "HEAD" {
+			continue
+		}
+		return afterTag, true
+	}
+	return 0, false
 }
 
 // isBootstrapLineStart определяет, может ли позиция i быть началом физической
@@ -246,38 +355,97 @@ func isBootstrapLineStart(data []byte, i, bomLen int) bool {
 }
 
 // matchCharLine проверяет, является ли строка, начинающаяся в lineStart,
-// строкой тега CHAR, и извлекает её значение (верхний регистр; значения
-// стандарта — чистый ASCII).
+// строкой «1 CHAR <значение>» непосредственной ветки HEAD (review fix 002 R1):
+// уровень ровно «1», обязательный разделитель-пробел, точный токен CHAR с
+// границей. Извлекает значение (верхний регистр; значения стандарта — чистый
+// ASCII). Пустой токен означает «тег без значения».
 func matchCharLine(data []byte, lineStart int) (string, bool) {
-	i := skipLineSpace(data, lineStart)
-	digits := 0
-	for i < len(data) && digits < 3 && isASCIIDigit(data[i]) {
-		digits++
-		i++
-	}
-	if digits != 1 && digits != 2 {
+	tag, afterTag, ok := matchLevelTagLine(data, lineStart, '1', "CHAR")
+	if !ok || tag != "CHAR" {
 		return "", false
 	}
-	i = skipLineSpace(data, i)
-	n, ok := matchTagAt(data, i)
-	if !ok {
-		return "", false
-	}
-	return strings.ToUpper(extractCharValue(data, i+n)), true
+	return strings.ToUpper(extractCharValue(data, afterTag)), true
 }
 
-// matchTagAt проверяет тег CHAR без учёта регистра в позиции data[pos:] и
-// возвращает число поглощённых байтов. Две байтовые формы: ASCII ("CHAR") и
-// UTF-16 (NUL после каждого символа тега). UTF-16 BE покрыта тем же
+// matchLevelTagLine проверяет, что строка, начинающаяся в lineStart, имеет
+// вид: [ведущие пробелы/табы] LEVEL (ровно одна цифра levelDigit) +
+// обязательный разделитель-пробел + тег tag (точный токен без учёта регистра,
+// граница — пробел/CR/LF/конец потока; review fix 002 R1). Возвращает имя тега
+// (верхний регистр) и позицию сразу за тегом. Разделитель и граница проверяются
+// в обеих байтовых формах (ASCII и UTF-16 NUL-чередующаяся): между младшими
+// половинами цифрового раздела и первого символа тега лежит ровно один
+// пробельный символ-разделитель — [20] в ASCII-форме и [00, 20, 00] в UTF-16
+// (LE и BE дают одинаковый побайтовый паттерн).
+func matchLevelTagLine(data []byte, lineStart int, levelDigit byte, tag string) (string, int, bool) {
+	i := skipLineSpace(data, lineStart)
+	if i >= len(data) || data[i] != levelDigit {
+		return "", 0, false
+	}
+	i++ // Цифра уровня поглощена.
+	tagPos, ok := spaceDelimPos(data, i)
+	if !ok {
+		return "", 0, false // Разделитель-пробел обязателен.
+	}
+	n, ok := matchTagAt(data, tagPos, tag)
+	if !ok {
+		return "", 0, false
+	}
+	afterTag := tagPos + n
+	if !tagBoundaryOK(data, afterTag, n) {
+		return "", 0, false // Граница тега: пробел/CR/LF/конец потока.
+	}
+	return strings.ToUpper(tag), afterTag, true
+}
+
+// spaceDelimPos проверяет, что ровно один пробел-разделитель стоит сразу за
+// младшей половиной цифры уровня (позиция i — первый байт после цифры), и
+// возвращает позицию младшей половины первого символа тега. Формы: ASCII —
+// [20]; UTF-16 LE и BE — [00, 20, 00] (верхняя половина цифры, пробел,
+// верхняя половина первого символа тега — для ASCII-символов она равна 0x00).
+func spaceDelimPos(data []byte, i int) (int, bool) {
+	if i < len(data) && data[i] == spaceByte {
+		return i + 1, true // ASCII-форма.
+	}
+	if i+2 < len(data) && data[i] == 0x00 && data[i+1] == spaceByte && data[i+2] == 0x00 {
+		return i + 3, true // UTF-16 (LE и BE).
+	}
+	return 0, false
+}
+
+// tagBoundaryOK проверяет граница тега: позиция afterTag — конец потока либо
+// пробел/CR/LF (начало разделителя или терминатора). Для UTF-16-форм (n == 8)
+// граница проверяется в обеих раскладках: LE — младшая половина следующего
+// символа (0x20/0x0D/0x0A), BE — верхняя половина (0x00) и младшая.
+func tagBoundaryOK(data []byte, afterTag int, n int) bool {
+	if afterTag >= len(data) {
+		return true // Конец потока.
+	}
+	if n == 4 { // ASCII-форма.
+		b := data[afterTag]
+		return b == spaceByte || b == crByte || b == lfByte
+	}
+	b := data[afterTag]
+	if b == spaceByte || b == crByte || b == lfByte {
+		return true // UTF-16 LE: младшая половина разделителя/терминатора.
+	}
+	// UTF-16 BE: верхняя половина (0x00), затем младшая.
+	return b == 0x00 && afterTag+1 < len(data) &&
+		(data[afterTag+1] == spaceByte || data[afterTag+1] == crByte || data[afterTag+1] == lfByte)
+}
+
+// matchTagAt проверяет тег tag (ровно 4 ASCII-символа, без учёта регистра) в
+// позиции data[pos:] и возвращает число поглощённых байтов. Две байтовые формы:
+// ASCII и UTF-16 (NUL после каждого символа тега). UTF-16 BE покрыта тем же
 // NUL-чередующимся паттерном: skipLineSpace стирает NUL перед каждым символом,
-// после чего тег BE побайтово равен тегу LE (восьмой байт — верхняя половина
-// следующего символа: 0x00 для любого ASCII-символа после тега).
-func matchTagAt(data []byte, pos int) (int, bool) {
-	tag := [4]byte{'C', 'H', 'A', 'R'}
+// после чего тег BE побайтово равен тегу LE.
+func matchTagAt(data []byte, pos int, tag string) (int, bool) {
+	if len(tag) != 4 {
+		return 0, false
+	}
 	if pos+4 <= len(data) { // ASCII-форма.
 		ok := true
-		for i, want := range tag {
-			if !eqASCIIByteCI(data[pos+i], want) {
+		for i := 0; i < 4; i++ {
+			if !eqASCIIByteCI(data[pos+i], tag[i]) {
 				ok = false
 				break
 			}
@@ -288,8 +456,8 @@ func matchTagAt(data []byte, pos int) (int, bool) {
 	}
 	if pos+8 <= len(data) { // UTF-16 (LE и BE после пропуска NUL): NUL после символа.
 		ok := true
-		for i, want := range tag {
-			if !eqASCIIByteCI(data[pos+2*i], want) || data[pos+2*i+1] != 0x00 {
+		for i := 0; i < 4; i++ {
+			if !eqASCIIByteCI(data[pos+2*i], tag[i]) || data[pos+2*i+1] != 0x00 {
 				ok = false
 				break
 			}
@@ -318,10 +486,6 @@ func skipLineSpace(data []byte, i int) int {
 
 func isLineSpaceByte(b byte) bool {
 	return b == spaceByte || b == tabByte || b == 0x00
-}
-
-func isASCIIDigit(b byte) bool {
-	return b >= 0x30 && b <= 0x39
 }
 
 // extractCharValue извлекает токен значения CHAR, начиная с позиции from:
@@ -445,31 +609,28 @@ func unitsToBytes(units []uint16, le bool) []byte {
 	return out
 }
 
-// decodeLine декодирует одну строку. Возвращает результат и сообщение
-// диагностики (пустое — ошибки нет). При сбое: value пусто, raw — исходные
-// байты строки (DEV-007 §4.1 п.2).
+// decodeLine декодирует одну строку. Декодер сохраняет все декодируемые
+// символы строки, включая ведущие пробелы/табы (review fix 002 R2): разделитель
+// после тега и обработка значения — зона синтаксического парсера (спецификация
+// §2.4.1). Возвращает результат и сообщение диагностики (пустое — ошибки нет).
+// При сбое: value пусто, raw — исходные байты строки (DEV-007 §4.1 п.2).
 func decodeLine(ln rawLine, mode decodeMode, le bool) (decodedLine, string) {
-	if mode == modeOpaque {
-		// Непрозрачный режим: декодирование не выполняется, байты сохраняются.
-		return decodedLine{number: ln.number, raw: ln.bytes}, ""
-	}
-	content := ln.bytes
-	if mode != modeUTF16 {
-		content = trimLeadingSpace(ln.bytes) // Ведущие пробелы/табы игнорируются (Q4.5).
-	}
 	var (
 		value string
 		ok    bool
 	)
 	switch mode {
 	case modeASCII:
-		value, ok = decodeASCII(content)
+		value, ok = decodeASCII(ln.bytes)
 	case modeUTF8:
-		value, ok = decodeUTF8(content)
+		value, ok = decodeUTF8(ln.bytes)
 	case modeANSEL:
-		value, ok = decodeANSEL(content)
+		value, ok = decodeANSEL(ln.bytes)
 	case modeUTF16:
-		value, ok = decodeUTF16(content, le)
+		value, ok = decodeUTF16(ln.bytes, le)
+	case modeOpaque:
+		// Непрозрачный режим: декодирование не выполняется, байты сохраняются.
+		return decodedLine{number: ln.number, raw: ln.bytes}, ""
 	}
 	if !ok {
 		return decodedLine{number: ln.number, raw: ln.bytes},
@@ -495,16 +656,6 @@ func modeName(mode decodeMode) string {
 	return "неизвестна"
 }
 
-// trimLeadingSpace убирает ведущие пробелы/табы строки (игнорируются при
-// декодировании, Q4.5); исходные байты при этом сохраняются в Raw.
-func trimLeadingSpace(b []byte) []byte {
-	i := 0
-	for i < len(b) && (b[i] == spaceByte || b[i] == tabByte) {
-		i++
-	}
-	return b[i:]
-}
-
 // decodeASCII декодирует 7-битную строку: байты > 0x7F — сбой декодирования
 // (DEV-007 §8.5, строка ASCII).
 func decodeASCII(b []byte) (string, bool) {
@@ -527,18 +678,14 @@ func decodeUTF8(b []byte) (string, bool) {
 
 // decodeUTF16 декодирует строку UTF-16: суррогатные пары валидируются вручную
 // (unicode/utf16.Decode не используется — он заменяет одиночные суррогаты на
-// U+FFFD, что недопустимо без исходных байтов); ведущие кодовые единицы
-// пробела/табула игнорируются (Q4.5). Нечётная длина — сбой декодирования.
+// U+FFFD, что недопустимо без исходных байтов). Все декодируемые символы
+// строки сохраняются, включая ведущие пробелы/табы (review fix 002 R2).
+// Нечётная длина — сбой декодирования.
 func decodeUTF16(b []byte, le bool) (string, bool) {
 	if len(b)%2 != 0 {
 		return "", false
 	}
 	units, _, _ := toCodeUnits(b, le)
-	i := 0
-	for i < len(units) && (units[i] == 0x0020 || units[i] == 0x0009) {
-		i++
-	}
-	units = units[i:]
 	var out []rune
 	for i := 0; i < len(units); i++ {
 		u := uint32(units[i])
