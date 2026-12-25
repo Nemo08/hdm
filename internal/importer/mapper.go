@@ -22,6 +22,20 @@ const uriClassPerson = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E21_Pers
 // сравнение тега выполняется регистронезависимо (strings.EqualFold).
 const tagINDI = "INDI"
 
+// Официальные URI проекции NAME (CIDOC CRM 7.1.3, ADR-0001;
+// спецификация §5.2): класс E41 Appellation, свойство связи
+// P1 "is identified by" (Person → Appellation) и свойство значения
+// P190 "has symbolic content" (Appellation → Literal).
+const (
+	uriClassAppellation    = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/E41_Appellation")
+	uriPropIsIdentifiedBy  = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by")
+	uriPropSymbolicContent = semantic.URI("http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content")
+)
+
+// tagNAME — тег узла личного имени (прямой дочерний узел INDI,
+// уровень 1). Сравнение регистронезависимо (см. tagINDI).
+const tagNAME = "NAME"
+
 // Mapper — семантическое преобразование исходного дерева GEDCOM в ресурсы
 // Semantic Layer по правилам спецификации отображения (DEV-007 §7.2).
 //
@@ -34,13 +48,15 @@ type Mapper struct{}
 // MapResult — вывод маппера (DEV-007 §7.2): ресурсы CRM-графа,
 // provenance-связки «исходная запись ↔ ресурс» и диагностика.
 //
-// В S1.2.1 маппер не порождает диагностику (набор категорий 3/6/7 —
+// Маппер пока не порождает диагностику (набор категорий 3/6/7 —
 // последующие итерации S1.2), поэтому Diagnostics равен nil. Links —
 // пустой срез, если отображаемых записей нет.
 type MapResult struct {
 	// Resources — созданные ресурсы по внутренним идентификаторам HDM
 	// (UUIDv7, DEV-003 §3.5.1). XREF исходной записи не является
-	// внутренним ID (спецификация §4.2).
+	// внутренним ID (спецификация §4.2). Включает ресурсы level-0
+	// записей (INDI → E21 Person) и порождённые ими дочерние ресурсы
+	// (NAME → E41 Appellation, спецификация §5.2).
 	Resources map[identity.ID]*semantic.Resource
 	// Links — provenance-связки «исходная запись ↔ ресурс» (DEV-007 §5.4).
 	Links []RecordLink
@@ -52,10 +68,15 @@ type MapResult struct {
 // HDM-ресурс» (DEV-007 §5.4; спецификация §4.3). Отдельный объект, а не
 // поле Resource. Correspondence вместо RecordLink не вводится: это разные
 // уровни модели.
+//
+// Связки создаются только для level-0 записей. Дочерние узлы (NAME)
+// записями не являются: их соотнесение с Person выражается связью P1 в
+// CRM-графе (спецификация §5.2), а исходное значение NAME сохраняется в
+// P190 Appellation.
 type RecordLink struct {
 	// ImportID — идентификатор события импорта (DEV-007 §5.3–§5.4).
-	// Присваивается use case (ImportService); в S1.2.1 маппер оставляет
-	// поле нулевым.
+	// Присваивается use case (ImportService); маппер оставляет поле
+	// нулевым.
 	ImportID identity.ID
 	// XRef — XREF_ID исходной записи без обрамляющих @ (спецификация
 	// §4.5); пуст для записей без XREF.
@@ -73,16 +94,17 @@ type RecordLink struct {
 //
 // Document не изменяет (спецификация §5.0, §7.5): исходное дерево
 // остаётся собственностью вызывающей стороны и сохраняется полностью.
-// В S1.2.1 отображается только level-0 запись INDI → E21 Person
-// (спецификация §5.1): один ресурс на запись, слияние записей запрещено
-// (AGENTS.md §14.11); NAME, события, FAM и родительские связи не
-// отображаются.
+// Отображаются level-0 записи INDI → E21 Person (спецификация §5.1) и
+// их прямые дочерние узлы NAME → E41 Appellation со связью P1 и
+// значением P190 (спецификация §5.2). По одному ресурсу на запись/узел,
+// слияние объектов запрещено (AGENTS.md §14.11); события, FAM и
+// родительские связи пока не отображаются (последующие итерации S1.2).
 //
 // Ошибка — внутренняя несогласованность (nil Document, сбой генерации
-// UUIDv7); исходное дерево при этом не теряется. Сбой отдельной проекции
-// (неоднозначность, ошибка разрешения ссылки) в S1.2.1 невозможен:
-// проекции ссылок ещё нет; правило непрерывности спецификации §7.5 будет
-// дополнено диагностикой категорий 3/6/7 в последующих итерациях S1.2.
+// UUIDv7, некорректный CRM-терм); исходное дерево при этом не теряется.
+// Правило непрерывности спецификации §7.5 (сбой проекции ≠ потеря
+// данных) будет дополнено диагностикой категорий 3/6/7 в последующих
+// итерациях S1.2.
 func (m Mapper) Map(doc *gedcom.Document) (MapResult, error) {
 	if doc == nil {
 		return MapResult{}, domainerrors.New(domainerrors.CodeInvalid, "importer: Map: Document не может быть nil")
@@ -106,6 +128,9 @@ func (m Mapper) Map(doc *gedcom.Document) (MapResult, error) {
 		}
 		id := res.ID()
 		result.Resources[id] = &res
+		if err := mapNames(&res, record, result.Resources); err != nil {
+			return MapResult{}, err
+		}
 		links = append(links, RecordLink{
 			XRef:       record.XRef,
 			TreePath:   fmt.Sprintf("records[%d]", i),
@@ -120,8 +145,64 @@ func (m Mapper) Map(doc *gedcom.Document) (MapResult, error) {
 
 // isINDIRecord — корректная level-0 запись INDI: уровень 0 и тег INDI
 // (регистронезависимо). Узлы с маркерами аномалий не отсеиваются:
-// аномалии — зона диагностики (категория 6), в S1.2.1 диагностика не
-// порождается; запись в любом случае сохраняется в исходном дереве.
+// аномалии — зона диагностики (категория 6), маппер диагностику пока не
+// порождает; запись в любом случае сохраняется в исходном дереве.
 func isINDIRecord(n gedcom.Node) bool {
 	return n.Level == 0 && strings.EqualFold(n.Tag, tagINDI)
+}
+
+// mapNames отображает прямые дочерние узлы NAME записи INDI в ресурсы
+// E41 Appellation (спецификация §5.2): каждый узел NAME — отдельный
+// ресурс; строка имени сохраняется как есть, без нормализации и
+// разложения на части (слэши не интерпретируются); TYPE, GIVN, SURN и
+// прочие дочерние конструкции NAME не разбираются. Связь Person →
+// Appellation выражается свойством P1 "is identified by" (внутренняя
+// ссылка HDM), значение имени — свойством P190 "has symbolic content"
+// (Literal без datatype: GEDCOM не поставляет тип строки, и выдумывать
+// его маппер не вправе).
+//
+// Порядок значений P1 на Person совпадает с порядком узлов NAME в
+// исходном дереве. Повторные NAME (в том числе с одинаковым значением)
+// дают отдельные ресурсы без слияния (AGENTS.md §14.11). Ошибка —
+// внутренняя несогласованность; исходное дерево при этом не теряется.
+func mapNames(person *semantic.Resource, record gedcom.Node,
+	resources map[identity.ID]*semantic.Resource,
+) error {
+	for _, child := range record.Children {
+		if !isNameNode(child) {
+			continue
+		}
+		app, err := semantic.New()
+		if err != nil {
+			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+				"importer: создание ресурса E41 Appellation")
+		}
+		if err := app.AddClass(uriClassAppellation); err != nil {
+			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+				"importer: назначение класса E41 Appellation")
+		}
+		lit, err := semantic.NewLiteral(child.Value, "", "")
+		if err != nil {
+			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+				"importer: создание литерала P190")
+		}
+		if err := app.AddProp(uriPropSymbolicContent, lit); err != nil {
+			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+				"importer: добавление свойства P190")
+		}
+		resources[app.ID()] = &app
+		if err := person.AddProp(uriPropIsIdentifiedBy, semantic.NewURIRef(app.ID())); err != nil {
+			return domainerrors.Wrap(err, domainerrors.CodeInternal,
+				"importer: добавление свойства P1")
+		}
+	}
+	return nil
+}
+
+// isNameNode — узел личного имени NAME: прямой дочерний узел level-0
+// записи (уровень 1) и тег NAME (регистронезависимо). Узел с уровнем,
+// отличным от 1, прямым дочерним узлом INDI не считается; аномалии
+// структуры — зона диагностики (категория 6).
+func isNameNode(n gedcom.Node) bool {
+	return n.Level == 1 && strings.EqualFold(n.Tag, tagNAME)
 }
