@@ -98,10 +98,10 @@ func TestSelectDecoder(t *testing.T) {
 	}
 }
 
-// TestFindCharDeclaration — поиск объявления HEAD.CHAR (review fix 002 R1):
-// объявление принимается только из непосредственной ветки начальной записи
-// HEAD (уровень 1, точный токен CHAR, обязательный разделитель-пробел,
-// граница тега); в последующих записях объявление не ищется.
+// TestFindCharDeclaration — поиск объявления HEAD.CHAR (review fixes 002 R1,
+// 003): HEAD должен быть первой записью передачи; объявление принимается только
+// из непосредственной ветки HEAD (уровень 1, точный токен CHAR, обязательный
+// разделитель-пробел, граница тега); в последующих записях объявление не ищется.
 func TestFindCharDeclaration(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -125,7 +125,19 @@ func TestFindCharDeclaration(t *testing.T) {
 		{"CHAR в последующей записи после блока HEAD", []byte("0 HEAD\r\n1 NAME John\r\n0 @I1@ INDI\r\n1 CHAR UTF-8\r\n"), "", false},
 		{"уровень 2 в HEAD — не объявление", []byte("0 HEAD\r\n2 CHAR UTF-8\r\n0 TRLR\r\n"), "", false},
 		{"CHAR внутри NOTE-продолжения", []byte("0 HEAD\r\n1 NOTE text\r\n2 CONT 1 CHAR UTF-8\r\n"), "", false},
-		{"CHAR внутри записи INDI", []byte("0 @I1@ INDI\r\n1 CHAR UTF-8\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		// Review fix 003: HEAD — только первая запись передачи; другая запись
+		// уровня 0 до «0 HEAD» отвергает объявление, HEAD в последующих
+		// записях не ищется.
+		{"CHAR внутри записи INDI: INDI до HEAD отвергает поздний HEAD", []byte("0 @I1@ INDI\r\n1 CHAR UTF-8\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"0 INDI до 0 HEAD — CHAR не распознаётся", []byte("0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"0 NOTE до 0 HEAD — CHAR не распознаётся", []byte("0 NOTE text\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"HEAD не ищется после другой записи уровня 0", []byte("0 TRLR\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"UTF-16 LE: INDI до HEAD отвергает поздний HEAD", utf16LEBytes("0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		// Review fix 003: строка, не являющаяся записью уровня 0 (пустая,
+		// дефектная), — не «другая запись»: HEAD остаётся первой записью
+		// передачи (спецификация §2.6: строка вне записи до HEAD — warning).
+		{"пустая строка до HEAD", []byte("\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"дефектная строка до HEAD", []byte("garbage\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
 		// R1: точный токен, разделитель и граница тега.
 		{"CHARX — граница тега", []byte("0 HEAD\r\n1 CHARX UTF-8\r\n"), "", false},
 		{"CHARUTF-8 — нет разделителя", []byte("0 HEAD\r\n1 CHARUTF-8\r\n"), "", false},
