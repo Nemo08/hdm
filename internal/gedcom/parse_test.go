@@ -467,6 +467,73 @@ func TestBuildDocumentInvalidXRef(t *testing.T) {
 	}
 }
 
+// TestBuildDocumentXRefLengthLimit — предел длины XREF_ID (§2.3: максимум
+// 22 символа вместе с обрамляющими '@', то есть 20 символов внутри).
+// Превышение предела — ошибка категории 1, маркер «invalid xref»,
+// идентификатор сохраняется как есть; такая ссылка не должна считаться
+// валидной для XRefIndex (S1.1.b). Проверка применяется в обоих
+// контекстах: XREF заголовка записи и pointer в значении.
+func TestBuildDocumentXRefLengthLimit(t *testing.T) {
+	id20 := strings.Repeat("A", 20)
+	id21 := strings.Repeat("A", 21)
+	tests := []struct {
+		name    string
+		input   string
+		child   bool   // узел с XRef — дочерний (pointer в значении), а не запись
+		wantOK  bool   // идентификатор в пределах: без диагностики и маркера
+		wantX   string // ожидаемый Node.XRef
+		wantVal string // ожидаемый Node.Value
+	}{
+		{"XREF заголовка в 20 символов — допустим", "0 @" + id20 + "@ INDI\n", false, true, id20, ""},
+		{"XREF заголовка в 21 символ — ошибка", "0 @" + id21 + "@ INDI\n", false, false, id21, ""},
+		{"pointer в 20 символов — допустим", "0 INDI\n1 FAMC @" + id20 + "@\n", true, true, id20, "@" + id20 + "@"},
+		{"pointer в 21 символ — ошибка", "0 INDI\n1 FAMC @" + id21 + "@\n", true, false, id21, "@" + id21 + "@"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, diags := buildDocument(testLines(tt.input))
+			if tt.wantOK {
+				if len(diags) != 0 {
+					t.Fatalf("диагностик = %d, ожидалось 0: %v", len(diags), diags)
+				}
+			} else {
+				if len(diags) != 1 {
+					t.Fatalf("диагностик = %d, ожидалась 1: %v", len(diags), diags)
+				}
+				d := diags[0]
+				if d.Level != diagnostics.LevelError || d.Category != diagnostics.CategorySyntax {
+					t.Errorf("диагностика = %+v, ожидалась error/категория 1", d)
+				}
+				if !strings.Contains(d.Message, "длина") {
+					t.Errorf("сообщение %q не упоминает длину", d.Message)
+				}
+			}
+			// Узел сохранён в дереве; идентификатор и значение — как есть.
+			node := doc.Records[0]
+			if tt.child {
+				if len(node.Children) != 1 {
+					t.Fatalf("дочерних узлов = %d, ожидался 1", len(node.Children))
+				}
+				node = node.Children[0]
+			}
+			if node.XRef != tt.wantX {
+				t.Errorf("XRef = %q, ожидался %q", node.XRef, tt.wantX)
+			}
+			if node.Value != tt.wantVal {
+				t.Errorf("Value = %q, ожидалось %q", node.Value, tt.wantVal)
+			}
+			// Маркер «invalid xref» — только при превышении предела.
+			wantAnomalies := []string(nil)
+			if !tt.wantOK {
+				wantAnomalies = []string{anomalyBadXRef}
+			}
+			if !slices.Equal(node.Anomalies, wantAnomalies) {
+				t.Errorf("anomalies = %v, ожидалось %v", node.Anomalies, wantAnomalies)
+			}
+		})
+	}
+}
+
 // TestBuildDocumentOutsideRecord — строки вне записи (§2.6): до первой
 // level-0 строки и после TRLR (при любом уровне) — warning категории 5,
 // строка в служебной части с маркером «outside record»; level-0 строка

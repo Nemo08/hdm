@@ -40,6 +40,10 @@ const (
 	reasonOutside     = "outside record"       // строка вне записи (до первой level-0 / после TRLR).
 )
 
+// maxXRefIDLen — предел длины идентификатора XREF: §2.3 требует максимум
+// 22 символа вместе с обрамляющими знаками '@', то есть 20 символов внутри.
+const maxXRefIDLen = 20
+
 // buildDocument строит Document из декодированных строк передачи и
 // диагностику категорий 1 и 5 (DEV-007 §4.1; спецификация §2–§3).
 // Входные строки не изменяются. Публичный Parse (декодер + дерево) — S1.1.d;
@@ -393,11 +397,14 @@ func (b *treeBuilder) parseValuePointer(pl *parsedLine, number int) {
 // Нормативные требования §2.3: первый символ идентификатора — alpha или
 // digit (alpha включает '_'; класс согласован с bootstrap-эвристикой
 // decode.go — isAlphaOrDigit); остальные символы — из множества pointer_char
-// (non_at): символ '@' внутри идентификатора недопустим. Корректный
-// идентификатор сохраняется как есть (§4.5); некорректный — ошибка
-// категории 1, маркер и сохранение как есть (§2.6: «XREF_ID с некорректными
-// символами»; ссылка не разрешается, но данные не теряются; разрешение —
-// зона XRefIndex, S1.1.b).
+// (non_at): символ '@' внутри идентификатора недопустим; длина
+// идентификатора — не более maxXRefIDLen (20) символов (§2.3: максимум
+// 22 символа вместе с обрамляющими '@'). Корректный идентификатор
+// сохраняется как есть (§4.5); некорректный — ошибка категории 1, маркер
+// и сохранение как есть (§2.6: «XREF_ID с некорректными символами»;
+// ссылка не разрешается, но данные не теряются). Разрешение — зона
+// XRefIndex (S1.1.b): идентификатор, превысивший предел, валидной
+// ссылкой считаться не должен.
 func (b *treeBuilder) setNodeXRef(pl *parsedLine, identifier string, number int, where string) {
 	switch {
 	case identifier == "":
@@ -406,6 +413,9 @@ func (b *treeBuilder) setNodeXRef(pl *parsedLine, identifier string, number int,
 		b.addError(diagnostics.CategorySyntax, "некорректный первый символ XREF_ID "+where, number)
 	case strings.ContainsRune(identifier, '@'):
 		b.addError(diagnostics.CategorySyntax, "XREF_ID содержит '@' "+where, number)
+	case len(identifier) > maxXRefIDLen:
+		b.addError(diagnostics.CategorySyntax,
+			"превышена максимальная длина XREF_ID (максимум 20 символов, §2.3) "+where, number)
 	default:
 		pl.xref = identifier
 		return
