@@ -98,17 +98,38 @@ func TestSelectDecoder(t *testing.T) {
 	}
 }
 
+// findCharCase — тестовый кейс для findCharDeclaration: входные данные,
+// ожидаемое значение и признак найдено ли объявление.
+type findCharCase struct {
+	name  string
+	data  []byte
+	want  string
+	found bool
+}
+
+// runFindCharCases прогоняет таблицу кейсов findCharDeclaration (общая для
+// TestFindCharDeclaration и TestFindCharDeclarationLevel0Records).
+func runFindCharCases(t *testing.T, tests []findCharCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			value, found := findCharDeclaration(tt.data)
+			if found != tt.found || value != tt.want {
+				t.Errorf("findCharDeclaration = (%q, %v), ожидалось (%q, %v)", value, found, tt.want, tt.found)
+			}
+		})
+	}
+}
+
 // TestFindCharDeclaration — поиск объявления HEAD.CHAR (review fixes 002 R1,
-// 003): HEAD должен быть первой записью передачи; объявление принимается только
-// из непосредственной ветки HEAD (уровень 1, точный токен CHAR, обязательный
-// разделитель-пробел, граница тега); в последующих записях объявление не ищется.
+// 003): HEAD должен быть первой записью передачи; запись уровня 0
+// распознаётся по структурной форме gedcom_line (подробнее —
+// TestFindCharDeclarationLevel0Records); объявление принимается только из
+// непосредственной ветки HEAD (уровень 1, точный токен CHAR, обязательный
+// разделитель-пробел, граница тега); в последующих записях объявление не
+// ищется.
 func TestFindCharDeclaration(t *testing.T) {
-	tests := []struct {
-		name  string
-		data  []byte
-		want  string
-		found bool
-	}{
+	tests := []findCharCase{
 		// Базовое распознавание ветки HEAD.
 		{"ASCII стандартный", []byte("0 HEAD\r\n1 CHAR ANSEL\r\n0 TRLR\r\n"), "ANSEL", true},
 		{"регистронезависимо", []byte("0 head\r\n1 char aNsEl\r\n"), "ANSEL", true},
@@ -155,14 +176,36 @@ func TestFindCharDeclaration(t *testing.T) {
 		{"UTF-16 BE с BOM", append([]byte{0xFE, 0xFF}, utf16BEBytes("0 HEAD\r\n1 CHAR ANSEL\r\n")...), "ANSEL", true},
 		{"UTF-8 BOM перед первой строкой", append([]byte{0xEF, 0xBB, 0xBF}, []byte("0 HEAD\r\n1 CHAR UTF-8\r\n")...), "UTF-8", true},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			value, found := findCharDeclaration(tt.data)
-			if found != tt.found || value != tt.want {
-				t.Errorf("findCharDeclaration = (%q, %v), ожидалось (%q, %v)", value, found, tt.want, tt.found)
-			}
-		})
+	runFindCharCases(t, tests)
+}
+
+// TestFindCharDeclarationLevel0Records — review fix 004: запись уровня 0
+// распознаётся по структурной форме gedcom_line (0 + delim + [xref_ID + delim]
+// + tag). Уровень начинается в начале физической строки (ведущие пробелы/табы
+// записью уровня 0 не считаются); XREF должен быть завершён и отделяться
+// разделителем от тега; после XREF требуется тег с допустимым первым символом.
+// Повреждённые строки (незавершённый XREF, XREF без тега) записями уровня 0 не
+// признаются — HEAD остаётся первой записью передачи; корректная запись уровня
+// 0 (с XREF и без) перед «0 HEAD» отвергает поздний HEAD. Сценарии
+// повторены для байтовых форм UTF-16 LE/BE с учётом NUL-байтов.
+func TestFindCharDeclarationLevel0Records(t *testing.T) {
+	tests := []findCharCase{
+		{"0 @BROKEN до 0 HEAD — незавершённый XREF, HEAD распознаётся", []byte("0 @BROKEN\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"0 @X@ до 0 HEAD — XREF без тега, HEAD распознаётся", []byte("0 @X@\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"0 @I1@ INDI до 0 HEAD — корректная запись, поздний HEAD отвергается", []byte("0 @I1@ INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"0 INDI до 0 HEAD — корректная запись без XREF, поздний HEAD отвергается", []byte("0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"ведущий пробел перед 0 INDI — не запись, HEAD распознаётся", []byte(" 0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"ведущая табуляция перед 0 INDI — не запись, HEAD распознаётся", []byte("\t0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"UTF-16 LE: 0 @I1@ INDI до 0 HEAD — поздний HEAD отвергается", utf16LEBytes("0 @I1@ INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"UTF-16 LE: 0 INDI до 0 HEAD — поздний HEAD отвергается", utf16LEBytes("0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"UTF-16 LE: 0 @BROKEN до 0 HEAD — HEAD распознаётся", utf16LEBytes("0 @BROKEN\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"UTF-16 LE: ведущий пробел перед 0 INDI — HEAD распознаётся", utf16LEBytes(" 0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"UTF-16 BE: 0 INDI до 0 HEAD — поздний HEAD отвергается", utf16BEBytes("0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"UTF-16 BE: 0 @I1@ INDI до 0 HEAD — поздний HEAD отвергается", utf16BEBytes("0 @I1@ INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "", false},
+		{"UTF-16 BE: 0 @BROKEN до 0 HEAD — HEAD распознаётся", utf16BEBytes("0 @BROKEN\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
+		{"UTF-16 BE: ведущий пробел перед 0 INDI — HEAD распознаётся", utf16BEBytes(" 0 INDI\r\n0 HEAD\r\n1 CHAR ANSEL\r\n"), "ANSEL", true},
 	}
+	runFindCharCases(t, tests)
 }
 
 func TestBOMPolicy(t *testing.T) {

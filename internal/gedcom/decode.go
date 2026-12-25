@@ -353,24 +353,96 @@ func findHeadLine(data []byte, bomLen int) (int, bool) {
 }
 
 // isLevel0RecordLine структурно проверяет, может ли строка, начинающаяся в
-// lineStart, быть записью уровня 0 (review fix 003): [ведущие пробелы/табы] '0'
-// + обязательный разделитель-пробел + тег (первый символ за разделителем —
-// alphanum или '_' — тег GEDCOM; '@' — начало xref_ID по производству
-// gedcom_line: level + delim + [xref_ID] + tag). Точный тег не разбирается:
-// структурной формы строки уровня 0 достаточно для проверки «HEAD — первая
-// запись передачи»; сравнение с HEAD выполняет matchLevelTagLine.
+// lineStart, быть записью уровня 0 (review fixes 003, 004) по производственной
+// форме GEDCOM 5.5.1: gedcom_line := level + delim + [optional_xref_ID] + tag,
+// где optional_xref_ID := xref_ID + delim, xref_ID := '@' + identifier + '@'.
+//
+// Проверки (review fix 004):
+//
+//   - уровень начинается в начале физической строки: ведущие пробелы/табы не
+//     часть корректной записи уровня 0 (первый символ — '0' в формах ASCII и
+//     UTF-16 LE, пара «NUL, '0'» — в UTF-16 BE);
+//   - обязательный разделитель-пробел после уровня (spaceDelimPos);
+//   - тег: первый символ — alpha или digit (alpha стандарта включает '_'
+//     0x5F); форма '@' после разделителя — XREF, проверяется xrefRecordOK;
+//   - незавершённый XREF или отсутствующий тег — не запись уровня 0.
+//
+// Точный тег не разбирается: структурной формы достаточно для проверки «HEAD —
+// первая запись передачи»; сравнение с HEAD выполняет matchLevelTagLine.
+// Проверка минимальна (bootstrap — не полноценный парсер): допустимые символы
+// тела идентификатора не перечисляются — остановки по '@' и терминатору
+// достаточно для надёжного распознавания структуры записи.
 func isLevel0RecordLine(data []byte, lineStart int) bool {
-	i := skipLineSpace(data, lineStart)
-	if i >= len(data) || data[i] != '0' {
+	// Уровень — первый символ физической строки (review fix 004): ведущие
+	// пробелы/табы записью уровня 0 не считаются.
+	var afterDigit int
+	switch {
+	case lineStart < len(data) && data[lineStart] == '0':
+		afterDigit = lineStart + 1 // ASCII / UTF-16 LE: младшая половина '0'.
+	case lineStart+1 < len(data) && data[lineStart] == 0x00 && data[lineStart+1] == '0':
+		afterDigit = lineStart + 2 // UTF-16 BE: верхняя, затем младшая половина.
+	default:
 		return false
 	}
-	tagPos, ok := spaceDelimPos(data, i+1)
+	tagPos, ok := spaceDelimPos(data, afterDigit)
 	if !ok || tagPos >= len(data) {
-		return false
+		return false // Разделитель-пробел обязателен; тег отсутствует.
 	}
-	b := data[tagPos]
+	if data[tagPos] != '@' {
+		return isAlphaOrDigit(data[tagPos]) // Тег напрямую (без XREF).
+	}
+	return xrefRecordOK(data, tagPos) // XREF-форма: '@' + id + '@' + delim + tag.
+}
+
+// xrefRecordOK проверяет XREF-форму записи уровня 0 (review fix 004); tagPos —
+// позиция открывающего '@'. Требуется: первый символ идентификатора — alpha или
+// digit, закрывающий '@' до терминатора/конца потока, разделитель после
+// закрывающего '@' и тег с допустимым первым символом. Незавершённый XREF
+// (нет закрывающего '@') или отсутствующий тег — не запись уровня 0. NUL
+// пропускается как NUL-выравнивание UTF-16 (эвристика bootstrap).
+func xrefRecordOK(data []byte, tagPos int) bool {
+	closePos := -1
+	for p := tagPos + 1; p < len(data); p++ {
+		b := data[p]
+		if b == 0x00 {
+			continue // NUL-выравнивание (UTF-16 формы).
+		}
+		if b == '@' {
+			closePos = p
+			break
+		}
+		if b == crByte || b == lfByte {
+			return false // Незавершённый XREF: строка закончилась.
+		}
+	}
+	if closePos < 0 {
+		return false // Незавершённый XREF: закрывающего '@' нет до конца потока.
+	}
+	// Первый символ идентификатора: первый байт, не являющийся NUL, после
+	// открывающего '@' (совпадает с открывающим — пустой идентификатор).
+	q := tagPos + 1
+	for q < closePos && data[q] == 0x00 {
+		q++
+	}
+	if q == closePos || !isAlphaOrDigit(data[q]) {
+		return false // Пустой идентификатор или недопустимый первый символ.
+	}
+	// Разделитель после закрывающего '@' и тег с допустимым первым символом.
+	tagPos2, ok := spaceDelimPos(data, closePos+1)
+	if !ok || tagPos2 >= len(data) {
+		return false // После XREF нет разделителя или тега.
+	}
+	return isAlphaOrDigit(data[tagPos2])
+}
+
+// isAlphaOrDigit — alpha или digit: допустимый первый символ тега GEDCOM или
+// идентификатора xref_ID. По производственным правилам GEDCOM 5.5.1
+// (спецификация §2.2): alpha := [(0x41)-(0x5A) | (0x61)-(0x7A) | (0x5F)]
+// (включает '_'), digit := 0-9; первый символ xref_ID — alpha или digit, тег —
+// строка из alpha/digit.
+func isAlphaOrDigit(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') ||
-		(b >= '0' && b <= '9') || b == '_' || b == '@'
+		(b >= '0' && b <= '9') || b == '_'
 }
 
 // isBootstrapLineStart определяет, может ли позиция i быть началом физической
