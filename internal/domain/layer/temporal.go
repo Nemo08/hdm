@@ -176,12 +176,11 @@ func validateTimeValue(tv *TimeValue, defaultCalendar string) ([]error, []error)
 		return errs, warns
 	}
 	errs = append(errs, validateTimeOps(tv)...)
-	if tv.From != nil && tv.To != nil {
-		if !knownCalendar(calendar) {
-			warns = append(warns, wrapErr(ErrIncompleteCheck, "календарь "+calendar+" непрозрачен, сравнение границ отключено"))
-		} else {
-			errs = append(errs, validateNonEmpty(tv, fromDate, toDate)...)
-		}
+	if !knownCalendar(calendar) && (tv.From != nil || tv.To != nil) {
+		warns = append(warns, wrapErr(ErrIncompleteCheck, "календарь "+calendar+" непрозрачен, сравнение границ отключено"))
+	}
+	if tv.From != nil && tv.To != nil && knownCalendar(calendar) {
+		errs = append(errs, validateNonEmpty(tv, fromDate, toDate)...)
 	}
 	return errs, warns
 }

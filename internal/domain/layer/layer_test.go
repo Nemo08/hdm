@@ -226,7 +226,7 @@ func TestBoundAtFormatAndCalendar(t *testing.T) {
 		{name: "месяц 13", at: "1000-13-01", cal: "G", wantState: layer.ValidationInvalid, wantErr: layer.ErrInvalidBound},
 		{name: "день 32", at: "1000-01-32", cal: "G", wantState: layer.ValidationInvalid, wantErr: layer.ErrInvalidBound},
 		{name: "неверный формат", at: "100", cal: "G", wantState: layer.ValidationInvalid, wantErr: layer.ErrInvalidBound},
-		{name: "непрозрачный календарь не проверяет день", at: "1000-02-30", cal: "Mayan", wantState: layer.ValidationValid},
+		{name: "непрозрачный календарь не проверяет день", at: "1000-02-30", cal: "Mayan", wantState: layer.ValidationWarning, wantWarn: layer.ErrIncompleteCheck},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -292,6 +292,41 @@ func TestTimeValueNonEmpty(t *testing.T) {
 			tv:        fmt.Sprintf(`{"kind":"interval","raw":"x","cal":"Mayan","from":%s,"to":%s}`, bound("1100", "gte"), bound("1000", "lte")),
 			wantState: layer.ValidationWarning,
 			wantWarn:  layer.ErrIncompleteCheck,
+		},
+	})
+}
+
+func TestOpaqueCalendarWithSingleBound(t *testing.T) {
+	runTimeValueCases(t, []timeValueCase{
+		{
+			name:      "instant с одной границей и неизвестным календарём",
+			tv:        fmt.Sprintf(`{"kind":"instant","raw":"1000","cal":"Mayan","from":%s}`, bound("1000", "eq")),
+			wantState: layer.ValidationWarning,
+			wantWarn:  layer.ErrIncompleteCheck,
+		},
+		{
+			name:      "interval только с from и неизвестным календарём",
+			tv:        fmt.Sprintf(`{"kind":"interval","raw":"x","cal":"Mayan","from":%s}`, bound("1000", "gte")),
+			wantState: layer.ValidationWarning,
+			wantWarn:  layer.ErrIncompleteCheck,
+		},
+		{
+			name:      "interval только с to и неизвестным календарём",
+			tv:        fmt.Sprintf(`{"kind":"interval","raw":"x","cal":"Mayan","to":%s}`, bound("1000", "lte")),
+			wantState: layer.ValidationWarning,
+			wantWarn:  layer.ErrIncompleteCheck,
+		},
+		{
+			name:      "instant с двумя границами не сравнивается при неизвестном календаре",
+			tv:        fmt.Sprintf(`{"kind":"instant","raw":"x","cal":"Mayan","from":%s,"to":%s}`, bound("1100", "gte"), bound("1000", "lte")),
+			wantState: layer.ValidationWarning,
+			wantWarn:  layer.ErrIncompleteCheck,
+		},
+		{
+			name:      "правило approx не ослабевает при неизвестном календаре",
+			tv:        fmt.Sprintf(`{"kind":"interval","raw":"~1000","cal":"Mayan","from":%s}`, bound("1000", "approx")),
+			wantState: layer.ValidationInvalid,
+			wantErr:   layer.ErrInvalidTime,
 		},
 	})
 }
