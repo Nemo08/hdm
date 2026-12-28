@@ -490,6 +490,74 @@ const edgeCaseGEDCOM = `0 HEAD
 0 TRLR
 `
 
+func TestImportDuplicateXref(t *testing.T) {
+	const raw = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Иван /Петров/
+1 BIRT
+2 SOUR @S1@
+0 @I1@ INDI
+1 NAME Пётр /Петров/
+0 @I2@ INDI
+1 NAME Анна /Петрова/
+0 @I3@ INDI
+1 NAME Сын /Петров/
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+0 @S1@ SOUR
+1 TITL Первый источник
+0 @S1@ SOUR
+1 TITL Второй источник
+0 TRLR
+`
+	l, encoded := importLayer(t, raw)
+	assertNoLineLoss(t, raw, encoded)
+
+	ivan := findNodeByLabel(l, "Иван Петров")
+	petr := findNodeByLabel(l, "Пётр Петров")
+	son := findNodeByLabel(l, "Сын Петров")
+	if ivan == nil || petr == nil || son == nil || ivan.ID == petr.ID {
+		t.Fatalf("дублирующийся XREF склеил записи: ivan=%+v petr=%+v", ivan, petr)
+	}
+	for _, e := range findEdges(l, layer.EdgeRelated, "parent") {
+		if e.From == petr.ID || e.To != son.ID {
+			t.Fatalf("parent-ребро разрешилось не в исходное объявление @I1@: %+v", e)
+		}
+	}
+	if len(l.Sources) != 2 || l.Sources[0].ID == l.Sources[1].ID ||
+		l.Sources[0].Title != "Первый источник" || l.Sources[1].Title != "Второй источник" {
+		t.Fatalf("дублирующийся SOUR обработан неверно: %+v", l.Sources)
+	}
+	birt := findNode(l, layer.KindEvent, "birt")
+	if birt == nil || len(birt.Citations) != 1 || birt.Citations[0].SourceID != l.Sources[0].ID {
+		t.Fatalf("ссылка @S1@ разрешилась не в исходное объявление: %+v", birt)
+	}
+}
+
+func TestImportDuplicateXrefDiagnostic(t *testing.T) {
+	const raw = "0 HEAD\n0 @I1@ INDI\n1 NAME Иван /Петров/\n0 @I1@ INDI\n1 NAME Пётр /Петров/\n0 @S1@ SOUR\n1 TITL Первый\n0 @S1@ SOUR\n1 TITL Второй\n0 TRLR\n"
+	_, encoded := importLayer(t, raw)
+	assertNoLineLoss(t, raw, encoded)
+
+	var doc any
+	if err := json.Unmarshal([]byte(encoded), &doc); err != nil {
+		t.Fatalf("разбор JSON: %v", err)
+	}
+	var rawImport []string
+	collectRawImport(t, doc, &rawImport)
+	for _, marker := range []string{
+		"0 @I1@ INDI ; повторное объявление XREF",
+		"0 @S1@ SOUR ; повторное объявление XREF",
+	} {
+		if !slices.ContainsFunc(rawImport, func(s string) bool { return strings.HasPrefix(s, marker) }) {
+			t.Fatalf("диагностическая пометка не сохранена: %q", marker)
+		}
+	}
+}
+
 func TestImportEdgeCases(t *testing.T) {
 	l, encoded := importLayer(t, edgeCaseGEDCOM)
 	assertNoLineLoss(t, edgeCaseGEDCOM, encoded)

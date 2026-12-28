@@ -47,21 +47,23 @@ type sourceEntry struct {
 }
 
 type importer struct {
-	opts          Options
-	now           string
-	sources       []*layer.Source
-	sourceBuckets []*sourceEntry
-	nodes         []*nodeEntry
-	edges         []*edgeEntry
-	xrefIDs       map[string]string
-	xrefTags      map[string]string
-	stubPersonIDs map[string]string
-	stubSourceIDs map[string]string
-	placeIDs      map[string]string
-	edgeKeys      map[string]bool
-	claims        map[int]*rawBucket
-	layerB        *rawBucket
-	err           error
+	opts           Options
+	now            string
+	sources        []*layer.Source
+	sourceBuckets  []*sourceEntry
+	nodes          []*nodeEntry
+	edges          []*edgeEntry
+	xrefIDs        map[string]string
+	xrefTags       map[string]string
+	recordIDs      map[*Record]string
+	duplicateXrefs map[*Record]bool
+	stubPersonIDs  map[string]string
+	stubSourceIDs  map[string]string
+	placeIDs       map[string]string
+	edgeKeys       map[string]bool
+	claims         map[int]*rawBucket
+	layerB         *rawBucket
+	err            error
 }
 
 // Import разбирает базовое подмножество GEDCOM в автономный слой LAYER v1
@@ -88,16 +90,18 @@ func newImporter(opts Options) *importer {
 		now = opts.Now
 	}
 	return &importer{
-		opts:          opts,
-		now:           now().UTC().Format(time.RFC3339),
-		xrefIDs:       make(map[string]string),
-		xrefTags:      make(map[string]string),
-		stubPersonIDs: make(map[string]string),
-		stubSourceIDs: make(map[string]string),
-		placeIDs:      make(map[string]string),
-		edgeKeys:      make(map[string]bool),
-		claims:        make(map[int]*rawBucket),
-		layerB:        &rawBucket{},
+		opts:           opts,
+		now:            now().UTC().Format(time.RFC3339),
+		xrefIDs:        make(map[string]string),
+		xrefTags:       make(map[string]string),
+		recordIDs:      make(map[*Record]string),
+		duplicateXrefs: make(map[*Record]bool),
+		stubPersonIDs:  make(map[string]string),
+		stubSourceIDs:  make(map[string]string),
+		placeIDs:       make(map[string]string),
+		edgeKeys:       make(map[string]bool),
+		claims:         make(map[int]*rawBucket),
+		layerB:         &rawBucket{},
 	}
 }
 
@@ -117,16 +121,29 @@ func (i *importer) registerXrefs(roots []*Record) {
 		if rec.Xref == "" {
 			continue
 		}
-		i.xrefIDs[rec.Xref] = i.newID()
+		id := i.newID()
+		i.recordIDs[rec] = id
+		if _, exists := i.xrefIDs[rec.Xref]; exists {
+			i.duplicateXrefs[rec] = true
+			continue
+		}
+		i.xrefIDs[rec.Xref] = id
 		i.xrefTags[rec.Xref] = rec.Tag
 	}
 }
 
-func (i *importer) idForXref(xref string) string {
-	if id, ok := i.xrefIDs[xref]; ok {
+func (i *importer) idForRecord(rec *Record) string {
+	if id, ok := i.recordIDs[rec]; ok {
 		return id
 	}
 	return i.newID()
+}
+
+func (i *importer) duplicateXrefNote(rec *Record) []string {
+	if !i.duplicateXrefs[rec] {
+		return nil
+	}
+	return []string{fmt.Sprintf("0 %s %s ; повторное объявление XREF: запись получила собственный ID, ссылки разрешаются в исходное объявление", rec.Xref, rec.Tag)}
 }
 
 func (i *importer) mapTopLevel(rec *Record) {
@@ -140,6 +157,7 @@ func (i *importer) mapTopLevel(rec *Record) {
 	default:
 		// HEAD, TRLR и неизвестные верхнеуровневые записи остаются
 		// в layer.props.raw_import без выдумывания новых сущностей.
+		i.layerB.lines = append(i.layerB.lines, i.duplicateXrefNote(rec)...)
 	}
 }
 
@@ -205,13 +223,14 @@ func (i *importer) mapSource(rec *Record) {
 	bucket := &rawBucket{}
 	fallback := firstNonEmpty(strings.Trim(rec.Xref, "@"), "SOUR")
 	s := &layer.Source{
-		ID:      i.idForXref(rec.Xref),
+		ID:      i.idForRecord(rec),
 		Title:   firstNonEmpty(recText(rec.Child("TITL")), recText(rec.Child("ABBR")), fallback),
 		Ref:     firstNonEmpty(recText(rec.Child("AUTH")), recText(rec.Child("PUBL"))),
 		AddedAt: i.now,
 	}
 	i.sources = append(i.sources, s)
 	claimTree(rec, bucket, i.claims)
+	bucket.lines = append(bucket.lines, i.duplicateXrefNote(rec)...)
 	i.sourceBuckets = append(i.sourceBuckets, &sourceEntry{source: s, bucket: bucket})
 }
 
@@ -241,7 +260,7 @@ func (i *importer) mapIndividual(rec *Record) {
 	}
 	actor, bucket := i.newNode(layer.KindActor, "person", label)
 	if rec.Xref != "" {
-		actor.ID = i.idForXref(rec.Xref)
+		actor.ID = i.idForRecord(rec)
 	}
 	actor.AltNames = altNames
 	for _, entry := range i.nodes {
@@ -250,6 +269,7 @@ func (i *importer) mapIndividual(rec *Record) {
 		}
 	}
 	claimTree(rec, bucket, i.claims)
+	bucket.lines = append(bucket.lines, i.duplicateXrefNote(rec)...)
 	for _, ev := range rec.Children {
 		if isEventTag(ev.Tag) {
 			i.mapEvent(ev, []string{actor.ID}, "subject")
@@ -462,6 +482,7 @@ func (i *importer) mapFamily(rec *Record) {
 		familyBucket = i.bucketForEdge(firstEdge)
 	}
 	claimTree(rec, familyBucket, i.claims)
+	familyBucket.lines = append(familyBucket.lines, i.duplicateXrefNote(rec)...)
 	parentIDs := make([]string, 0, len(parents))
 	for _, p := range parents {
 		parentIDs = append(parentIDs, i.personIDFor(p))
