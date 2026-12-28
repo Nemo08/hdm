@@ -63,8 +63,14 @@ function edgeNodeName(data, layerId, nodeId) {
 }
 
 // Timeline anchor of a node inside one layer: { x, y } in screen space, or null
-// when the node has no timeline anchor (places, objects, actors without whens).
-// Endpoints without an anchor are projected onto the other endpoint with a dashed stub.
+// when the node has no timeline anchor.
+// Anchoring matrix (per LAYER v1 node kinds):
+//   - actor:  anchored iff it has at least one whens entry with a datable bound
+//             (personAnchorYear → personWhenSpans); actors without whens → null.
+//   - event:  anchored iff its year/start parses (ev.year ?? ev.start); → null.
+//   - place / object (any other kind): never anchored → null.
+// One-anchor edges render a dashed stub to the anchored endpoint; zero-anchor
+// edges have no Canvas geometry at all (see edgeGeometry).
 function nodeAnchor(data, t, layerId, nodeId) {
   const graph = data.getGraphData();
   const p = graph.people.find(pp => pp.layerId === layerId && pp.id === nodeId);
@@ -123,7 +129,11 @@ function distToSegment(px, py, x1, y1, x2, y2) {
 
 // Geometry of an edge in screen space: [p1, p2, stub]. p1/p2 always have x,y;
 // stub marks that one endpoint was projected (no real timeline anchor).
-// Returns null when the edge cannot be placed on the timeline.
+// Returns null when BOTH endpoints lack anchors (zero-anchor edge): such an
+// edge has no Canvas placement and is skipped by render/hitTest, but it is
+// NOT lost — it stays in getGraphData().edges, remains searchable (the
+// 'connection' searchIndex lists every edge) and its infoCard shows both
+// endpoints. No fake coordinates are invented for unanchored edges.
 function edgeGeometry(data, t, layerId, edge) {
   const a = nodeAnchor(data, t, layerId, edge.from);
   const b = nodeAnchor(data, t, layerId, edge.to);
@@ -408,8 +418,10 @@ TypeRegistry.register('object', {
 });
 
 // Edges of LAYER entries: real connections only (from → to, directed, role, type).
-// Nodes without a timeline anchor are projected onto the anchored endpoint with a
-// dashed stub, so every edge stays visible and selectable on the Canvas.
+// Canvas placement depends on anchors (see nodeAnchor): one unanchored endpoint is
+// projected onto the anchored one with a dashed stub; edges where BOTH endpoints
+// lack anchors (e.g. place → object) have no geometry and are not drawn or
+// hit-tested on the Canvas — they remain available via search and info card.
 TypeRegistry.register('connection', {
   render(ctx, t, s, data, ds) {
     if (!isLayerVisible(ds.id, 'connection')) return;
