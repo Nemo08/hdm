@@ -5,18 +5,24 @@ const path = require('path');
 const vm = require('vm');
 const { test } = require('node:test');
 
-// Loads data-adapter.js and app.registry.js into one VM sandbox so registry
-// search indexes / info cards run against the real adapter contract.
+// Loads data-adapter.js, app.config.js and app.registry.js into one VM sandbox
+// so registry search indexes / info cards / render hit-tests run against the
+// real adapter contract. app.config.js provides CFG (minZoneWidth, eventColors);
+// isLayerVisible and canvas live in app.js and are stubbed here.
 function loadEnv() {
   const sandbox = { window: {}, console: console };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'data-adapter.js'), 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'app.config.js'), 'utf8'), sandbox);
+  sandbox.isLayerVisible = function () { return true; };
+  sandbox.canvas = { width: 1200, height: 800 };
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'app.registry.js'), 'utf8'), sandbox);
   return {
     adapter: sandbox.window.HDMDataAdapter,
     registry: vm.runInContext('TypeRegistry', sandbox),
     // Top-level function declarations are global props; const bindings need runInContext.
-    edgeGeometry: vm.runInContext('edgeGeometry', sandbox)
+    edgeGeometry: vm.runInContext('edgeGeometry', sandbox),
+    participationSegment: vm.runInContext('participationSegment', sandbox)
   };
 }
 
@@ -168,5 +174,75 @@ test('person searchIndex and infoCard expose alt_names without claim_meta', asyn
   const card = registry.infoCards.person({ type: 'person', id: 'a1', layerId: info.uid }, {}, adapter);
   if (card.indexOf('Яван') === -1) {
     throw new Error('alt_names missing from info card: ' + card);
+  }
+});
+
+// Interval events (e.g. wars) render as vertical bands spanning their period;
+// participation links sit on the actor's own lane across the same period.
+const BAND_NODES = [
+  { id: 'a1', kind: 'actor', label: 'Актёр',
+    whens: [{ value: { kind: 'instant', raw: '1920', from: { at: '1920', op: 'eq' } } }] },
+  { id: 'ev-war', kind: 'event', label: 'Война',
+    whens: [{ value: { kind: 'interval', raw: '1939–1945', from: { at: '1939', op: 'gte' }, to: { at: '1945', op: 'lte' } } }] }
+];
+const BAND_EDGES = [
+  { id: 'e-band', type: 'participated', from: 'a1', to: 'ev-war', directed: true, role: 'subject' }
+];
+// x = (year - 1900) * 10 → the 1939–1945 band spans x 390–450.
+const BAND_T = { x2s: y => (y - 1900) * 10, y2s: l => l * 50 };
+
+test('interval event hit-tests as a band across its x-range, any y', async function () {
+  const { adapter, registry } = loadEnv();
+  const info = await adapter.loadLayerText(JSON.stringify(minimalLayer('layer-band', BAND_NODES, BAND_EDGES)));
+  const ds = { id: info.uid };
+
+  const inside = registry.hitTests.event(420, 0, BAND_T, {}, adapter, ds);
+  if (!inside || inside.type !== 'event' || inside.id !== 'ev-war') {
+    throw new Error('band hit at x=420,y=0: ' + JSON.stringify(inside));
+  }
+  const edgeHit = registry.hitTests.event(450, 790, BAND_T, {}, adapter, ds);
+  if (!edgeHit || edgeHit.id !== 'ev-war') {
+    throw new Error('band hit at right edge, far y: ' + JSON.stringify(edgeHit));
+  }
+  const before = registry.hitTests.event(380, 0, BAND_T, {}, adapter, ds);
+  if (before !== null) {
+    throw new Error('left of band must miss: ' + JSON.stringify(before));
+  }
+  const after = registry.hitTests.event(460, 0, BAND_T, {}, adapter, ds);
+  if (after !== null) {
+    throw new Error('right of band must miss: ' + JSON.stringify(after));
+  }
+});
+
+test('participated edge hit-tests on the actor lane across the event period', async function () {
+  const { adapter, registry, participationSegment } = loadEnv();
+  const info = await adapter.loadLayerText(JSON.stringify(minimalLayer('layer-band2', BAND_NODES, BAND_EDGES)));
+  const graph = adapter.getGraphData();
+  const edge = graph.edges.find(e => e.id === 'e-band' && e.layerId === info.uid);
+  const actor = graph.people.find(p => p.id === 'a1' && p.layerId === info.uid);
+  if (!edge || !actor) { throw new Error('fixture missing edge/actor'); }
+
+  const seg = participationSegment(adapter, BAND_T, info.uid, edge);
+  if (!seg) { throw new Error('participation segment missing'); }
+  if (seg[0] !== 390 || seg[2] !== 450) {
+    throw new Error('segment must span the event period 1939–1945: ' + JSON.stringify(seg));
+  }
+  if (seg[1] !== BAND_T.y2s(actor.lane)) {
+    throw new Error('segment must sit on the actor lane: ' + JSON.stringify(seg));
+  }
+
+  const ds = { id: info.uid };
+  const hit = registry.hitTests.connection(420, seg[1] + 2, BAND_T, {}, adapter, ds);
+  if (!hit || hit.id !== 'e-band' || hit.type !== 'edge') {
+    throw new Error('lane segment hit: ' + JSON.stringify(hit));
+  }
+  // Near the target anchor the segment yields to the event marker (<= 8px).
+  const yieldNearAnchor = registry.hitTests.connection(392, seg[1] + 1, BAND_T, {}, adapter, ds);
+  if (yieldNearAnchor !== null) {
+    throw new Error('segment must yield near the target anchor: ' + JSON.stringify(yieldNearAnchor));
+  }
+  const miss = registry.hitTests.connection(420, seg[1] + 40, BAND_T, {}, adapter, ds);
+  if (miss !== null) {
+    throw new Error('far from the lane must miss: ' + JSON.stringify(miss));
   }
 });

@@ -668,7 +668,10 @@ function renderTimeline() {
 
 function hitTestGraph(mx, my) {
   const t = getTransforms();
-  for (const typeId of ['event', 'person', 'historical', 'connection']) {
+  // Precise lane geometry first (markers, then lane segments), wide interval
+  // bands last: a person marker or a participation segment on an actor lane
+  // must win over the vertical band of an interval event covering the x-range.
+  for (const typeId of ['person', 'connection', 'event', 'historical']) {
     for (const ds of getActiveDatasets()) {
       const tester = TypeRegistry.hitTests[typeId];
       const hit = tester ? tester(mx, my, t, state, HDMDataAdapter, ds) : null;

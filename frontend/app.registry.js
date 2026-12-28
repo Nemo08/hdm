@@ -146,6 +146,22 @@ function edgeGeometry(data, t, layerId, edge) {
   return a ? [a, stubPoint, true] : [stubPoint, b, true];
 }
 
+// Participation geometry for `participated` edges: the link is drawn on the
+// actor's own lane, spanning the target event period (start → end). Returns
+// [x1, y, x2] in screen space, or null when the edge is not participated, the
+// actor has no lane, or the target event has no datable interval — in that
+// case edgeGeometry (anchor matrix) is used instead.
+function participationSegment(data, t, layerId, edge) {
+  if (!edge || edge.type !== 'participated') return null;
+  const graph = data.getGraphData();
+  const actor = graph.people.find(p => p.layerId === layerId && p.id === edge.from);
+  if (!actor || actor.lane == null) return null;
+  const ev = graph.familyEvents.find(e => e.layerId === layerId && e.id === edge.to && e.kind === 'event');
+  if (!ev || ev.start == null || ev.end == null || ev.end <= ev.start) return null;
+  const y = t.y2s(actor.lane);
+  return [t.x2s(ev.start), y, t.x2s(ev.end)];
+}
+
 function edgeItem(edge) {
   // UI type is 'edge'; the original LAYER type stays in edgeType.
   return Object.assign({}, edge, { type: 'edge', edgeType: edge.type });
@@ -242,9 +258,28 @@ TypeRegistry.register('event', {
     if (!isLayerVisible(ds.id, 'event')) return;
     data.getGraphData().familyEvents.filter(e => e.kind === 'event' && e.layerId === ds.id).forEach(e => {
       const year = e.year != null ? e.year : e.start;
-      if (year == null || e.lane == null) return;
       const isHov = s.hoverItem && s.hoverItem.type === 'event' && String(s.hoverItem.id || '') === String(e.id || '') && s.hoverItem.personId === e.personId && s.hoverItem.year === year;
       const isSel = s.selectedItem && s.selectedItem.type === 'event' && String(s.selectedItem.id || '') === String(e.id || '') && s.selectedItem.personId === e.personId && s.selectedItem.year === year;
+      const isInterval = e.start != null && e.end != null && e.end > e.start;
+      if (isInterval) {
+        // Interval event (e.g. a war): a vertical band spanning the period,
+        // legacy-style — fillRect over the full canvas height + label on top.
+        const x1 = t.x2s(e.start);
+        const x2 = Math.max(x1 + CFG.minZoneWidth, t.x2s(e.end));
+        if (x2 < -80 || x1 > canvas.width + 80) return;
+        ctx.fillStyle = CFG.eventColors[e.type] || CFG.eventColors.era;
+        ctx.globalAlpha = (isHov || isSel) ? 0.5 : 1;
+        ctx.fillRect(x1, 0, x2 - x1, canvas.height);
+        ctx.globalAlpha = (isHov || isSel) ? 1 : 0.72;
+        ctx.fillStyle = '#e8b86d';
+        ctx.font = '600 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.label, (x1 + x2) / 2, 82);
+        ctx.globalAlpha = 1;
+        return;
+      }
+      if (year == null || e.lane == null) return;
+      // Point event: diamond marker on the event lane.
       const x = t.x2s(year);
       const y = t.y2s(e.lane);
       const sz = (isHov || isSel) ? 7 : CFG.eventSize;
@@ -261,8 +296,18 @@ TypeRegistry.register('event', {
   hitTest(mx, my, t, s, data, ds) {
     if (!isLayerVisible(ds.id, 'event')) return null;
     for (const e of data.getGraphData().familyEvents) {
+      if (e.kind !== 'event' || e.layerId !== ds.id) continue;
       const year = e.year != null ? e.year : e.start;
-      if (e.kind === 'event' && e.layerId === ds.id && year != null && Math.hypot(mx - t.x2s(year), my - t.y2s(e.lane)) < 12) {
+      if (e.start != null && e.end != null && e.end > e.start) {
+        // Interval band: any y inside the band's x-range hits (mirrors render).
+        const x1 = t.x2s(e.start);
+        const x2 = Math.max(x1 + CFG.minZoneWidth, t.x2s(e.end));
+        if (mx >= x1 && mx <= x2) {
+          return { type: 'event', id: e.id, layerId: e.layerId, personId: e.personId, year: year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId };
+        }
+        continue;
+      }
+      if (year != null && e.lane != null && Math.hypot(mx - t.x2s(year), my - t.y2s(e.lane)) < 12) {
         return { type: 'event', id: e.id, layerId: e.layerId, personId: e.personId, year: year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId };
       }
     }
@@ -428,12 +473,27 @@ TypeRegistry.register('connection', {
     const graph = data.getGraphData();
     for (const edge of graph.edges) {
       if (edge.layerId !== ds.id) continue;
-      const geo = edgeGeometry(data, t, ds.id, edge);
-      if (!geo) continue;
-      const [p1, p2, stub] = geo;
       const isSel = s.selectedItem && s.selectedItem.type === 'edge'
         && s.selectedItem.id === edge.id && s.selectedItem.layerId === edge.layerId;
       const color = EDGE_TYPE_COLORS[edge.type] || '#9aa3ad';
+      const seg = participationSegment(data, t, ds.id, edge);
+      if (seg) {
+        // Participation on the actor's own lane, spanning the event period.
+        const sx1 = seg[0], sy = seg[1], sx2 = seg[2];
+        ctx.strokeStyle = color;
+        ctx.lineWidth = isSel ? 3 : 1.5;
+        ctx.globalAlpha = isSel ? 1 : 0.75;
+        ctx.beginPath();
+        ctx.moveTo(sx1, sy);
+        ctx.lineTo(sx2, sy);
+        ctx.stroke();
+        if (edge.directed) drawEdgeArrow(ctx, sx1, sy, sx2, sy, color);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      const geo = edgeGeometry(data, t, ds.id, edge);
+      if (!geo) continue;
+      const [p1, p2, stub] = geo;
       ctx.strokeStyle = color;
       ctx.lineWidth = isSel ? 3 : 1.5;
       ctx.globalAlpha = isSel ? 1 : 0.75;
@@ -464,6 +524,16 @@ TypeRegistry.register('connection', {
     const graph = data.getGraphData();
     for (const edge of graph.edges) {
       if (edge.layerId !== ds.id) continue;
+      const seg = participationSegment(data, t, ds.id, edge);
+      if (seg) {
+        if (distToSegment(mx, my, seg[0], seg[1], seg[2], seg[1]) <= 6) {
+          // Yield to the target event's marker when the click sits on it, so a
+          // point-event diamond stays selectable at its anchor.
+          const anchor = nodeAnchor(data, t, ds.id, edge.to);
+          if (!anchor || Math.hypot(mx - anchor.x, my - anchor.y) > 8) return edgeItem(edge);
+        }
+        continue;
+      }
       const geo = edgeGeometry(data, t, ds.id, edge);
       if (!geo) continue;
       const [p1, p2] = geo;
