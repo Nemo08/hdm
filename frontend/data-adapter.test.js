@@ -13,7 +13,9 @@ function loadAdapter() {
   return sandbox.window.HDMDataAdapter;
 }
 
-const DEMO_LAYER = fs.readFileSync(path.join(__dirname, 'demo-layer.json'), 'utf8');
+// Small stable fixture for structural assertions; the shipped demo files are
+// checked separately by 'shipped demo layers load cleanly' below.
+const DEMO_LAYER = fs.readFileSync(path.join(__dirname, 'demo-layer-fixture.json'), 'utf8');
 
 function minimalLayer(id, nodes, edges) {
   return {
@@ -484,4 +486,59 @@ test('actor with multiple independent whens keeps them raw without life line', a
   if (adapter.whenSpan(a1.whens[2]) !== null) { throw new Error('unparseable when must yield null'); }
   if (adapter.whenSpan(null) !== null || adapter.whenSpan({}) !== null) { throw new Error('whenSpan of empty input'); }
   if (info.uid !== a1.layerId) { throw new Error('layerId mismatch'); }
+});
+
+// The shipped demo files must stay loadable: both layers parse, views are
+// non-empty, every edge endpoint resolves within its own layer (actors, events
+// and raw object nodes all count), lanes stay unique and any calendar-specific
+// whens (e.g. Julian) survive raw. No demo content is hardcoded here: the
+// checks are structural, so demo data can change without touching the test.
+test('shipped demo layers load cleanly', async function () {
+  const adapter = loadAdapter();
+  const demo1 = fs.readFileSync(path.join(__dirname, 'demo-layer.json'), 'utf8');
+  const demo2 = fs.readFileSync(path.join(__dirname, 'demo-layer-2.json'), 'utf8');
+  const info1 = await adapter.loadLayerText(demo1);
+  const info2 = await adapter.loadLayerText(demo2);
+  if (!info1 || !info2 || info1.uid === info2.uid) { throw new Error('layers must load independently'); }
+
+  const graph = adapter.getGraphData();
+  if (!graph.people.length || !graph.edges.length) { throw new Error('views must not be empty'); }
+  const lanes = graph.people.map(p => p.lane);
+  if (new Set(lanes).size !== lanes.length) { throw new Error('lanes must be unique across demo layers'); }
+
+  // Every edge endpoint resolves inside the edge's own layer. Object nodes are
+  // raw layer nodes (no view wrapper), so the resolver covers stores plus raw
+  // nodes of every loaded layer.
+  const known = new Set();
+  for (const entry of adapter.getLayers()) {
+    for (const p of entry.stores.family.people) { known.add(entry.uid + '|' + p.id); }
+    for (const ev of entry.stores.family.events) { known.add(entry.uid + '|' + ev.id); }
+    for (const h of entry.stores.world.historicalEvents) { known.add(entry.uid + '|' + h.id); }
+    for (const n of entry.layer.nodes) { known.add(entry.uid + '|' + n.id); }
+  }
+  for (const e of graph.edges) {
+    if (!known.has(e.layerId + '|' + e.from) || !known.has(e.layerId + '|' + e.to)) {
+      throw new Error('dangling endpoint in shipped demo: ' + JSON.stringify(e));
+    }
+  }
+
+  // Calendar-specific whens stay raw: every raw when carrying a cal field must
+  // survive unchanged in the loaded views (no coercion to plain years).
+  for (const rawText of [demo1, demo2]) {
+    const rawLayer = JSON.parse(rawText);
+    for (const n of rawLayer.nodes) {
+      const calWhens = (Array.isArray(n.whens) ? n.whens : []).filter(function (w) {
+        return w && w.value && w.value.cal != null;
+      });
+      if (!calWhens.length) { continue; }
+      const person = graph.people.find(p => p.id === n.id);
+      if (!person) { throw new Error('actor with calendar whens missing from views: ' + n.id); }
+      for (const w of calWhens) {
+        const kept = person.whens.find(function (x) {
+          return x && x.value && x.value.raw === w.value.raw && x.value.cal === w.value.cal;
+        });
+        if (!kept) { throw new Error('calendar when must stay raw (node ' + n.id + '): ' + JSON.stringify(w)); }
+      }
+    }
+  }
 });
