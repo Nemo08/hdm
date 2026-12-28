@@ -428,6 +428,8 @@ func pointerXrefs(recs []*Record) []string {
 	return out
 }
 
+const stubPersonNote = "узел создан по ссылке без объявления INDI в файле"
+
 func (i *importer) personIDFor(ref string) string {
 	if id, ok := i.xrefIDs[ref]; ok {
 		return id
@@ -436,7 +438,9 @@ func (i *importer) personIDFor(ref string) string {
 		return id
 	}
 	n, bucket := i.newNode(layer.KindActor, "person", strings.Trim(ref, "@"))
-	bucket.lines = append(bucket.lines, "0 "+ref+" INDI ; заглушка: xref не объявлен в файле")
+	n.Status = layer.StatusHypothesis
+	n.Note = stubPersonNote
+	bucket.lines = append(bucket.lines, "0 "+ref+" INDI ; заглушка: "+stubPersonNote)
 	i.stubPersonIDs[ref] = n.ID
 	return n.ID
 }

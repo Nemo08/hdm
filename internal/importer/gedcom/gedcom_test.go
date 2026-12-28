@@ -592,6 +592,51 @@ func TestImportEdgeCases(t *testing.T) {
 	}
 }
 
+func TestImportUndeclaredPersonStubIsHypothesis(t *testing.T) {
+	const raw = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Иван /Петров/
+0 @I3@ INDI
+1 NAME Пётр /Петров/
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I99@
+1 CHIL @I3@
+0 TRLR
+`
+	l, encoded := importLayer(t, raw)
+	assertNoLineLoss(t, raw, encoded)
+
+	ivan := findNodeByLabel(l, "Иван Петров")
+	son := findNodeByLabel(l, "Пётр Петров")
+	stub := findNodeByLabel(l, "I99")
+	if ivan == nil || son == nil || stub == nil {
+		t.Fatalf("не найдены ожидаемые узлы: ivan=%+v son=%+v stub=%+v", ivan, son, stub)
+	}
+	if stub.Kind != layer.KindActor || stub.Subtype != "person" ||
+		stub.Status != layer.StatusHypothesis || !strings.Contains(stub.Note, "без объявления INDI") {
+		t.Fatalf("заглушка не помечена как hypothesis: %+v", stub)
+	}
+	var props struct {
+		RawImport []string `json:"raw_import"`
+	}
+	if err := json.Unmarshal(stub.Props, &props); err != nil ||
+		!slices.Contains(props.RawImport, "0 @I99@ INDI ; заглушка: "+stub.Note) {
+		t.Fatalf("пометка заглушки не сохранена в props.raw_import: %s err=%v", stub.Props, err)
+	}
+	froms := make(map[string]bool)
+	for _, e := range findEdges(l, layer.EdgeRelated, "parent") {
+		if e.To != son.ID {
+			t.Fatalf("parent-ребро ведёт не к объявленному ребёнку: %+v", e)
+		}
+		froms[e.From] = true
+	}
+	if len(froms) != 2 || !froms[ivan.ID] || !froms[stub.ID] {
+		t.Fatalf("ID в parent-рёбрах не совпадают с объявленным INDI и заглушкой: %v", froms)
+	}
+}
+
 func TestImportMalformedLinesDoNotBreak(t *testing.T) {
 	raw := "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Иван /Петров/\nбез уровня\n1 SEX M\n0 TRLR\n"
 	l, encoded := importLayer(t, raw)
