@@ -205,6 +205,13 @@ function navigateToItem(type, id, year, label) {
       updateInfo(Object.assign({}, loc, { type: 'geo', kind: 'location', domainType: loc.domainType || loc.type }));
       renderAll();
     }
+  } else if (type === 'object') {
+    const obj = HDMDataAdapter.getObjectById(id);
+    if (obj) {
+      if (state.view !== 'graph') setView('graph');
+      selectObject('object', obj.id, { type: 'object', id: obj.id, label: obj.label || obj.name });
+      renderAll();
+    }
   }
 }
 
@@ -679,6 +686,40 @@ function initApp() {
     const sr = document.getElementById('search-results');
     if (sr && !e.target.closest('#global-search-wrapper')) sr.classList.remove('visible');
   });
+
+  // LAYER JSON loading
+  const loadLayerBtn = document.getElementById('load-layer-btn');
+  const layerFileInput = document.getElementById('layer-file-input');
+  const loadStatus = document.getElementById('load-status');
+  if (loadLayerBtn && layerFileInput) {
+    loadLayerBtn.onclick = () => layerFileInput.click();
+    layerFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (loadStatus) { loadStatus.textContent = 'Загрузка...'; loadStatus.className = 'load-status'; }
+        const text = await file.text();
+        const info = await HDMDataAdapter.loadLayerText(text);
+        rebuildSearchIndex();
+        renderAll();
+        if (loadStatus) {
+          const ro = info && info.readOnly;
+          loadStatus.textContent = ro
+            ? 'LAYER загружен (format_version=' + info.format_version + ', только для чтения)'
+            : 'LAYER загружен (format_version=' + (info ? info.format_version : '?') + ')';
+          loadStatus.className = 'load-status ' + (ro ? 'is-readonly' : 'is-ok');
+        }
+      } catch (err) {
+        if (loadStatus) {
+          loadStatus.textContent = 'Ошибка загрузки: ' + (err && err.message ? err.message : String(err));
+          loadStatus.className = 'load-status is-error';
+        }
+        console.error('LAYER load error', err);
+      } finally {
+        layerFileInput.value = '';
+      }
+    });
+  }
 
   // View switcher
   document.querySelectorAll('.view-btn').forEach(b => { b.onclick = () => setView(b.dataset.view); });

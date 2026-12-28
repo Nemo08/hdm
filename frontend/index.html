@@ -23,6 +23,9 @@
         <button class="view-btn" data-view="map" type="button" aria-pressed="false">Карта</button>
       </div>
 
+      <button class="icon-pill-btn" id="load-layer-btn" type="button" title="Заговать Слои LAYER JSON">Слои LAYER</button>
+      <input type="file" id="layer-file-input" accept=".json,application/json" hidden />
+      <span id="load-status" class="load-status"></span>
       <div id="global-search-wrapper">
         <span id="search-icon">⌕</span>
         <input type="text" id="global-search" placeholder="Поиск людей, событий, мест…" aria-label="Глобальный поиск" />
