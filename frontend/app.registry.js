@@ -80,10 +80,23 @@ function nodeAnchor(data, t, layerId, nodeId) {
   return null;
 }
 
-// Year that anchors a person on the timeline. Until birth/death are derived from
-// explicit data only, this is the birth year (null when absent).
+// Resolved spans of an actor's whens, in raw order; entries without a datable
+// bound are skipped. Whens are never merged into a single life span.
+function personWhenSpans(p, data) {
+  if (!p || !Array.isArray(p.whens)) { return []; }
+  const spans = [];
+  for (const w of p.whens) {
+    const s = (data && data.whenSpan) ? data.whenSpan(w) : null;
+    if (s) { spans.push(s); }
+  }
+  return spans;
+}
+
+// Year that anchors a person on the timeline: the first whens entry with a
+// parseable bound (null when the actor has no datable whens).
 function personAnchorYear(p, data) {
-  return p.birth != null ? p.birth : null;
+  const spans = personWhenSpans(p, data);
+  return spans.length ? spans[0].start : null;
 }
 
 function drawEdgeArrow(ctx, x1, y1, x2, y2, color) {
@@ -133,26 +146,40 @@ TypeRegistry.register('person', {
     if (!isLayerVisible(ds.id, 'person')) return;
     const graph = data.getGraphData();
     graph.people.filter(p => p.layerId === ds.id).forEach(p => {
-      const le = graph.familyEvents.find(e => e.kind === 'life' && e.personId === p.id);
-      if (!le || le.start == null) return;
-      const isHov = s.hoverItem && s.hoverItem.type === 'person' && s.hoverItem.id === p.id;
-      const isSel = s.selectedItem && s.selectedItem.type === 'person' && s.selectedItem.id === p.id;
-      const y = t.y2s(le.lane);
-      const x1 = t.x2s(le.start);
-      const x2 = t.x2s(le.end != null ? le.end : CFG.endYear);
+      const spans = personWhenSpans(p, data);
+      if (!spans.length) return;
+      const isHov = s.hoverItem && s.hoverItem.type === 'person' && s.hoverItem.id === p.id
+        && (s.hoverItem.layerId == null || s.hoverItem.layerId === p.layerId);
+      const isSel = s.selectedItem && s.selectedItem.type === 'person' && s.selectedItem.id === p.id
+        && (s.selectedItem.layerId == null || s.selectedItem.layerId === p.layerId);
+      const strong = isHov || isSel;
+      const y = t.y2s(p.lane);
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = ((isHov || isSel) ? 4.5 : 2.5);
-      ctx.globalAlpha = (isHov || isSel) ? 1 : 0.62;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(Math.max(-50, x1), y);
-      ctx.lineTo(Math.min(canvas.width + 50, x2), y);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
       ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(x1, y, CFG.personRadius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.lineWidth = strong ? 4.5 : 2.5;
+      ctx.globalAlpha = strong ? 1 : 0.62;
+      ctx.lineCap = 'round';
+      for (const sp of spans) {
+        const x1 = t.x2s(sp.start);
+        const x2 = t.x2s(sp.end != null ? sp.end : sp.start);
+        const isInterval = x2 > x1 + 0.5;
+        if (isInterval) {
+          ctx.beginPath();
+          ctx.moveTo(Math.max(-50, x1), y);
+          ctx.lineTo(Math.min(canvas.width + 50, x2), y);
+          ctx.stroke();
+        }
+        // Dot marks the when itself (instant or interval start).
+        ctx.beginPath();
+        ctx.arc(x1, y, strong ? CFG.personRadius + 1.5 : CFG.personRadius, 0, Math.PI * 2);
+        ctx.fill();
+        if (isInterval) {
+          ctx.beginPath();
+          ctx.arc(x2, y, strong ? CFG.personRadius : CFG.personRadius - 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
     });
   },
   hitTest(mx, my, t, s, data, ds) {
@@ -160,9 +187,16 @@ TypeRegistry.register('person', {
     const graph = data.getGraphData();
     for (const p of graph.people) {
       if (p.layerId !== ds.id) continue;
-      const le = graph.familyEvents.find(ev => ev.kind === 'life' && ev.personId === p.id);
-      if (le && Math.abs(my - t.y2s(le.lane)) < 7 && mx >= t.x2s(le.start) && mx <= t.x2s(le.end)) {
-        return { type: 'person', id: p.id, layerId: p.layerId };
+      const spans = personWhenSpans(p, data);
+      if (!spans.length) continue;
+      const y = t.y2s(p.lane);
+      if (Math.abs(my - y) >= 7) continue;
+      for (const sp of spans) {
+        const x1 = t.x2s(sp.start);
+        const x2 = t.x2s(sp.end != null ? sp.end : sp.start);
+        if (Math.abs(mx - x1) <= CFG.personRadius + 3 || (x2 > x1 && mx >= x1 && mx <= x2)) {
+          return { type: 'person', id: p.id, layerId: p.layerId };
+        }
       }
     }
     return null;
@@ -171,16 +205,23 @@ TypeRegistry.register('person', {
     const p = data.getObjectById(item.id, item.layerId)
       || data.getGraphData().people.find(pp => pp.id === item.id && (item.layerId == null || pp.layerId === item.layerId));
     if (!p) return '';
-    const years = (p.birth != null ? p.birth : '?') + ' — ' + (p.death != null ? p.death : 'н.в.');
+    // Raw whens only: no invented life span from arbitrary dates.
+    const whensText = (Array.isArray(p.whens) && p.whens.length)
+      ? p.whens.map(function (w) { return (w && w.value && w.value.raw) || '?'; }).join('; ')
+      : 'н/д';
     const meta = claimMetaHtml(p);
     return '<div class="info-card"><div class="info-title">' + (p.name || p.label || 'Без имени')
-      + '</div><div class="info-meta"><div><span>Годы:</span> ' + years
-      + '</div>' + meta
+      + '</div><div class="info-meta"><div><span>Когда:</span> ' + whensText + '</div>'
+      + meta
       + '</div><span class="info-tag" style="background:' + (p.color || '#888') + '20;color:' + (p.color || '#888') + '">Личность</span></div>';
   },
   searchIndex(data) {
     return data.getGraphData().people.map(p => ({
-      type: 'person', id: p.id, layerId: p.layerId, title: p.name || p.label, subtitle: (p.birth != null ? p.birth : '?') + '–' + (p.death || 'н.в.'), color: p.color,
+      type: 'person', id: p.id, layerId: p.layerId, title: p.name || p.label,
+      subtitle: (Array.isArray(p.whens) && p.whens.length)
+        ? p.whens.map(function (w) { return (w && w.value && w.value.raw) || '?'; }).join('; ')
+        : 'н/д',
+      color: p.color,
       desc: (Array.isArray(p.alt_names) ? p.alt_names.join(' ') : '') + ' ' + (p.note || '')
     }));
   }

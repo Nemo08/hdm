@@ -13,11 +13,13 @@
  * - getObjectById(id, layerUid) -> canonical object | null
  * - getObjectKind(id, layerUid) -> string | null
  * - toGeoEventView(event) -> derived geo-event view | null (canonical event id preserved)
+ * - whenSpan(when) -> { start, end } | null (single whens entry; no cross-when merging)
  * - rebuildIndex() -> void
  *
  * Notes:
  * - Each LAYER entry owns its stores (people/events/locations) and raw layer; nothing mixes between entries.
  * - getGraphData()/getMapData() aggregate only visible entries; item.layerId identifies the owning entry.
+ * - Actor views keep raw whens and never invent birth/death from them (no life-line coercion).
  * - Node ids are unique inside one Layer but NOT across layers: identity is composite (layerUid + id).
  *   getObjectById(id, layerUid) resolves within the given layer; without layerUid the first-loaded
  *   match is returned (legacy fallback for callers without layer context).
@@ -183,17 +185,18 @@
 
     for (const n of layer.nodes) {
       if (n.kind !== 'actor') { continue; }
-      const span = whensSpan(n.whens);
-      const birth = span ? span.start : null;
-      const death = span && span.end != null ? span.end : null;
       const lane = laneState.next++;
+      // birth/death are NOT derived from whens: arbitrary whens (migration, census,
+      // correspondence) must not be coerced into a life line. Raw whens stay intact;
+      // the UI renders them as independent marks/segments.
       const p = {
         id: n.id,
         layerId: ownerId,
         type: 'person',
         name: n.label,
-        birth: birth,
-        death: death,
+        birth: null,
+        death: null,
+        whens: Array.isArray(n.whens) ? n.whens : [],
         lane: lane,
         color: cfg.colors[lane % cfg.colors.length]
       };
@@ -205,18 +208,6 @@
       }
       people.push(p);
       actorLaneById[n.id] = lane;
-      if (birth != null) {
-        familyEvents.push({
-          id: 'life:' + n.id,
-          layerId: ownerId,
-          kind: 'life',
-          type: 'life',
-          personId: n.id,
-          start: birth,
-          end: death != null ? death : cfg.endYear,
-          lane: lane
-        });
-      }
     }
 
     for (const n of layer.nodes) {
@@ -434,6 +425,12 @@
         atRoles: e.atRoles || [],
         edgeWhens: e.edgeWhens || []
       };
+    },
+    // Parses a single whens entry into a year span { start, end } or null when the
+    // entry carries no datable bound. Does not merge whens across entries.
+    whenSpan(when) {
+      if (!when || !when.value) { return null; }
+      return timeToSpan(when.value);
     },
     rebuildIndex() { _idIndex = indexByIdAll(); },
     loadLayerText(text) {

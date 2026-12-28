@@ -253,7 +253,8 @@ function navigateToItem(type, id, year, label, layerId) {
     const p = HDMDataAdapter.getObjectById(id, layerId);
     if (p) {
       if (state.view !== 'graph') setView('graph');
-      if (p.birth != null) centerOnYear(p.birth);
+      const anchorYear = personAnchorYear(p, HDMDataAdapter);
+      if (anchorYear != null) centerOnYear(anchorYear);
       renderAll();
       selectObject('person', p.id, p.layerId, { type: 'person', id: p.id, layerId: p.layerId });
     }
@@ -557,23 +558,24 @@ function renderGraph() {
     ctx.fillStyle = '#e7edf5';
     const graphData = HDMDataAdapter.getGraphData();
     graphData.people.forEach(p => {
-      const le = graphData.familyEvents.find(e => e.type === 'life' && e.personId === p.id);
-      if (!le) return;
-      const y = t.y2s(le.lane);
-      const x1 = t.x2s(le.start);
-      const x2 = t.x2s(le.end);
-      // Hide name if the person's bar is not visible in the safe area
-      const visibleLeft = Math.max(x1, safeLeft);
-      const visibleRight = Math.min(x2, rightLimit);
-      if (visibleRight - visibleLeft < 8) return;
+      // Name anchors on the first datable when; actors without whens get no label.
+      const spans = personWhenSpans(p, HDMDataAdapter);
+      if (!spans.length) return;
+      const anchor = spans[0];
+      const y = t.y2s(p.lane);
+      const anchorX = t.x2s(anchor.start);
+      const spanLeft = t.x2s(Math.min.apply(null, spans.map(sp => sp.start)));
+      const spanRight = t.x2s(Math.max.apply(null, spans.map(sp => sp.end != null ? sp.end : sp.start)));
+      // Hide name if none of the person's marks fall into the safe area
+      if (spanRight < safeLeft || spanLeft > rightLimit) return;
 
       const w = ctx.measureText(p.name).width;
       const minX = safeLeft;
       const maxX = rightLimit - w;
       if (maxX < minX) return; // no room to show full name
 
-      // Prefer placing name just left of bar start, but clamp fully into safe area
-      let nameX = x1 - w - 12;
+      // Prefer placing name just left of the anchor, but clamp fully into safe area
+      let nameX = anchorX - w - 12;
       if (nameX < minX) nameX = minX;
       if (nameX > maxX) nameX = maxX;
       ctx.fillText(p.name, nameX, y - 10);
@@ -880,7 +882,7 @@ function initApp() {
     if (hit.type === 'event') year = hit.year;
     else if (hit.type === 'person') {
       const p = HDMDataAdapter.getObjectById(hit.id, hit.layerId != null ? hit.layerId : null);
-      if (p) year = p.birth;
+      if (p) year = personAnchorYear(p, HDMDataAdapter);
     } else if (hit.type === 'historical') year = hit.start;
     if (year == null) return;
     centerOnYear(year);

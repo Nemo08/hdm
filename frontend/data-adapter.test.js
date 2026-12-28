@@ -74,15 +74,32 @@ test('LAYER demo file maps into adapter views', async function () {
   if (people.length !== 4) { throw new Error('people: ' + people.length); }
   const byName = {};
   people.forEach(p => { byName[p.name] = p; });
-  if (byName['Иван Петрович'].birth !== 1920 || byName['Иван Петрович'].death !== 2000) {
-    throw new Error('Иван: ' + JSON.stringify(byName['Иван Петрович']));
+  // birth/death are never invented from whens; raw whens stay intact.
+  const ivan = byName['Иван Петрович'];
+  if (ivan.birth !== null || ivan.death !== null) {
+    throw new Error('birth/death must stay null: ' + JSON.stringify(ivan));
   }
-  if (byName['Борис'].birth !== 1900) { throw new Error('Борис: ' + JSON.stringify(byName['Борис'])); }
-  if (byName['Цезарь'].birth !== -44) { throw new Error('Цезарь: ' + JSON.stringify(byName['Цезарь'])); }
+  if (!Array.isArray(ivan.whens) || ivan.whens.length !== 2
+    || ivan.whens[0].value.raw !== '1920' || ivan.whens[1].value.raw !== '2000') {
+    throw new Error('Иван whens must stay raw: ' + JSON.stringify(ivan.whens));
+  }
+  if (byName['Борис'].birth !== null || byName['Борис'].death !== null) {
+    throw new Error('Борис: ' + JSON.stringify(byName['Борис']));
+  }
+  if (byName['Цезарь'].birth !== null || byName['Цезарь'].death !== null) {
+    throw new Error('Цезарь: ' + JSON.stringify(byName['Цезарь']));
+  }
   if (people[0].status !== 'hypothesis' || !people[0].note) {
     throw new Error('claim_meta не переданы: ' + JSON.stringify(people[0]));
   }
   if (!people.every(p => p.layerId === entry.uid)) { throw new Error('people layerId'); }
+  // No life-line events are invented from whens.
+  if (graph.familyEvents.some(e => e.kind === 'life' || e.type === 'life')) {
+    throw new Error('life events must not be invented: ' + JSON.stringify(graph.familyEvents.map(e => e.id)));
+  }
+  if (graph.familyEvents.length !== 1) {
+    throw new Error('familyEvents must contain only real events: ' + JSON.stringify(graph.familyEvents.map(e => e.id)));
+  }
 
   const edges = graph.edges;
   if (edges.length !== 4) { throw new Error('edges: ' + edges.length); }
@@ -392,4 +409,48 @@ test('edge endpoints resolve per layer when node ids are duplicated', async func
       throw new Error('endpoint names mixed across layers: ' + JSON.stringify([from.name, to.name]));
     }
   }
+});
+
+test('actor with multiple independent whens keeps them raw without life line', async function () {
+  const adapter = loadAdapter();
+  const layer = minimalLayer('layer-w', [
+    {
+      id: 'a1', kind: 'actor', label: 'Много дат', whens: [
+        { value: { kind: 'instant', raw: '1812', from: { at: '1812', op: 'eq' } } },
+        { value: { kind: 'interval', raw: '1941–1945', from: { at: '1941', op: 'gte' }, to: { at: '1945', op: 'lte' } } },
+        { value: { kind: 'instant', raw: 'без даты', cal: 'XYZ' } }
+      ]
+    },
+    { id: 'a2', kind: 'actor', label: 'Без дат' }
+  ]);
+  const info = await adapter.loadLayerText(JSON.stringify(layer));
+  const graph = adapter.getGraphData();
+  const a1 = graph.people.find(p => p.id === 'a1');
+  const a2 = graph.people.find(p => p.id === 'a2');
+  if (!a1 || !a2) { throw new Error('people: ' + JSON.stringify(graph.people)); }
+
+  // No invented birth/death from arbitrary whens.
+  if (a1.birth !== null || a1.death !== null) { throw new Error('a1 birth/death: ' + JSON.stringify(a1)); }
+  if (a2.birth !== null || a2.death !== null) { throw new Error('a2 birth/death: ' + JSON.stringify(a2)); }
+
+  // Raw whens preserved, including unparseable entries and actors without whens.
+  if (!Array.isArray(a1.whens) || a1.whens.length !== 3) { throw new Error('a1 whens: ' + JSON.stringify(a1.whens)); }
+  if (a1.whens[2].value.raw !== 'без даты' || a1.whens[2].value.cal !== 'XYZ') {
+    throw new Error('unparseable when must stay raw: ' + JSON.stringify(a1.whens[2]));
+  }
+  if (!Array.isArray(a2.whens) || a2.whens.length !== 0) { throw new Error('a2 whens: ' + JSON.stringify(a2.whens)); }
+
+  // No life-line events are produced.
+  if (graph.familyEvents.length !== 0) {
+    throw new Error('no life events may be invented: ' + JSON.stringify(graph.familyEvents));
+  }
+
+  // whenSpan parses single whens entries without merging them.
+  const s0 = adapter.whenSpan(a1.whens[0]);
+  if (!s0 || s0.start !== 1812 || s0.end !== 1812) { throw new Error('whenSpan instant: ' + JSON.stringify(s0)); }
+  const s1 = adapter.whenSpan(a1.whens[1]);
+  if (!s1 || s1.start !== 1941 || s1.end !== 1945) { throw new Error('whenSpan interval: ' + JSON.stringify(s1)); }
+  if (adapter.whenSpan(a1.whens[2]) !== null) { throw new Error('unparseable when must yield null'); }
+  if (adapter.whenSpan(null) !== null || adapter.whenSpan({}) !== null) { throw new Error('whenSpan of empty input'); }
+  if (info.uid !== a1.layerId) { throw new Error('layerId mismatch'); }
 });
