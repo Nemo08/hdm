@@ -139,6 +139,12 @@ function toggleLayerVisibility(uid) {
   rebuildSearchIndex();
   renderLayerTree();
   renderAll();
+  // Открытые результаты поиска должны пересчитаться под новую видимость слоёв.
+  const searchInput = document.getElementById('global-search');
+  const searchBox = document.getElementById('search-results');
+  if (searchInput && searchBox && searchBox.classList.contains('visible') && searchInput.value.trim()) {
+    showSearchResults(performGlobalSearch(searchInput.value));
+  }
 }
 
 function selectGroup(uid, group) {
