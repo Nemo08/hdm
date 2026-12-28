@@ -2,36 +2,50 @@ package layer
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 )
 
-const minRingArea = 1e-12
+const (
+	minRingArea      = 1e-12
+	antimeridianSpan = 180.0
+)
 
 func geoErr(msg string) error {
 	return wrapErr(ErrInvalidGeometry, msg)
 }
 
-func validateGeoJSON(g *GeoJSON) []error {
+func antimeridianWarns(positions [][]float64) []error {
+	for i := 1; i < len(positions); i++ {
+		if math.Abs(positions[i][0]-positions[i-1][0]) > antimeridianSpan {
+			return []error{wrapErr(ErrIncompleteCheck,
+				fmt.Sprintf("переход через антимеридиан между позициями %d и %d; координаты не изменены", i-1, i))}
+		}
+	}
+	return nil
+}
+
+func validateGeoJSON(g *GeoJSON) ([]error, []error) {
 	if g == nil || g.Type == "" {
-		return []error{geoErr("отсутствует тип GeoJSON")}
+		return []error{geoErr("отсутствует тип GeoJSON")}, nil
 	}
 	switch g.Type {
 	case GeoPoint:
-		return errSlice(validatePosition(g.Coordinates))
+		return errSlice(validatePosition(g.Coordinates)), nil
 	case GeoLineString:
-		return errSlice(validateLineString(g.Coordinates))
+		return validateLineString(g.Coordinates)
 	case GeoPolygon:
-		return errSlice(validatePolygon(g.Coordinates))
+		return validatePolygon(g.Coordinates)
 	case GeoMultiPoint:
-		return errSlice(validateMultiPoint(g.Coordinates))
+		return validateMultiPoint(g.Coordinates)
 	case GeoMultiLineString:
-		return errSlice(validateMultiLineString(g.Coordinates))
+		return validateMultiLineString(g.Coordinates)
 	case GeoMultiPolygon:
-		return errSlice(validateMultiPolygon(g.Coordinates))
+		return validateMultiPolygon(g.Coordinates)
 	case GeoGeometryCollection:
 		return validateGeometryCollection(g)
 	default:
-		return []error{geoErr("неизвестный тип GeoJSON: " + g.Type)}
+		return []error{geoErr("неизвестный тип GeoJSON: " + g.Type)}, nil
 	}
 }
 
@@ -42,15 +56,16 @@ func errSlice(err error) []error {
 	return []error{err}
 }
 
-func validateGeometryCollection(g *GeoJSON) []error {
+func validateGeometryCollection(g *GeoJSON) ([]error, []error) {
 	if len(g.Geometries) == 0 {
-		return []error{geoErr("GeometryCollection не может быть пустым")}
+		return []error{geoErr("GeometryCollection не может быть пустым")}, nil
 	}
-	var errs []error
+	var errs, warns []error
 	for i := range g.Geometries {
-		errs = append(errs, validateGeoJSON(&g.Geometries[i])...)
+		e, w := validateGeoJSON(&g.Geometries[i])
+		errs, warns = append(errs, e...), append(warns, w...)
 	}
-	return errs
+	return errs, warns
 }
 
 func unmarshalCoords[T any](raw json.RawMessage, msg string) (T, error) {
@@ -136,86 +151,101 @@ func validatePosition(raw json.RawMessage) error {
 	return validateCoordinate(pos)
 }
 
-func validateLineString(raw json.RawMessage) error {
-	positions, err := unmarshalCoords[[][]float64](raw, "координаты не являются массивом позиций")
-	if err != nil {
-		return err
-	}
+func validateLine(positions [][]float64, minLen int, msg string) ([]error, error) {
 	if err := validateCoordinates(positions); err != nil {
-		return err
+		return nil, err
 	}
-	if len(positions) < 2 {
-		return geoErr("LineString требует минимум 2 позиции")
+	if len(positions) < minLen {
+		return nil, geoErr(msg)
 	}
-	return nil
+	return antimeridianWarns(positions), nil
 }
 
-func validatePolygon(raw json.RawMessage) error {
+func validateLineString(raw json.RawMessage) ([]error, []error) {
+	positions, err := unmarshalCoords[[][]float64](raw, "координаты не являются массивом позиций")
+	if err != nil {
+		return errSlice(err), nil
+	}
+	warns, err := validateLine(positions, 2, "LineString требует минимум 2 позиции")
+	return errSlice(err), warns
+}
+
+func validateRingWithAntimeridian(ring [][]float64) ([]error, error) {
+	if err := validateCoordinates(ring); err != nil {
+		return nil, err
+	}
+	if err := validateRing(ring); err != nil {
+		return nil, err
+	}
+	return antimeridianWarns(ring), nil
+}
+
+func validatePolygon(raw json.RawMessage) ([]error, []error) {
 	rings, err := unmarshalCoords[[][][]float64](raw, "координаты Polygon не являются массивом колец")
 	if err != nil {
-		return err
+		return errSlice(err), nil
 	}
 	if len(rings) == 0 {
-		return geoErr("Polygon не может быть пустым")
+		return errSlice(geoErr("Polygon не может быть пустым")), nil
 	}
+	var warns []error
 	for _, ring := range rings {
-		if err := validateCoordinates(ring); err != nil {
-			return err
+		w, err := validateRingWithAntimeridian(ring)
+		if err != nil {
+			return errSlice(err), nil
 		}
-		if err := validateRing(ring); err != nil {
-			return err
-		}
+		warns = append(warns, w...)
 	}
-	return nil
+	return nil, warns
 }
 
-func validateMultiPoint(raw json.RawMessage) error {
+func validateMultiPoint(raw json.RawMessage) ([]error, []error) {
 	positions, err := unmarshalCoords[[][]float64](raw, "координаты не являются массивом позиций")
 	if err != nil {
-		return err
+		return errSlice(err), nil
 	}
-	return validateCoordinates(positions)
+	return errSlice(validateCoordinates(positions)), nil
 }
 
-func validateMultiLineString(raw json.RawMessage) error {
+func validateMultiLineString(raw json.RawMessage) ([]error, []error) {
 	lines, err := unmarshalCoords[[][][]float64](raw, "координаты MultiLineString не являются массивом линий")
 	if err != nil {
-		return err
+		return errSlice(err), nil
 	}
 	if len(lines) == 0 {
-		return geoErr("MultiLineString не может быть пустым")
+		return errSlice(geoErr("MultiLineString не может быть пустым")), nil
 	}
+	var warns []error
 	for _, line := range lines {
-		if err := validateCoordinates(line); err != nil {
-			return err
+		w, err := validateLine(line, 2, "LineString внутри MultiLineString требует минимум 2 позиции")
+		if err != nil {
+			return errSlice(err), nil
 		}
-		if len(line) < 2 {
-			return geoErr("LineString внутри MultiLineString требует минимум 2 позиции")
-		}
+		warns = append(warns, w...)
 	}
-	return nil
+	return nil, warns
 }
 
-func validateMultiPolygon(raw json.RawMessage) error {
+func validateMultiPolygon(raw json.RawMessage) ([]error, []error) {
 	polygons, err := unmarshalCoords[[][][][]float64](raw, "координаты MultiPolygon не являются массивом полигонов")
 	if err != nil {
-		return err
+		return errSlice(err), nil
 	}
 	if len(polygons) == 0 {
-		return geoErr("MultiPolygon не может быть пустым")
+		return errSlice(geoErr("MultiPolygon не может быть пустым")), nil
 	}
+	var warns []error
 	for _, rings := range polygons {
 		if len(rings) == 0 {
-			return geoErr("Polygon внутри MultiPolygon не может быть пустым")
+			return errSlice(geoErr("Polygon внутри MultiPolygon не может быть пустым")), nil
 		}
 		for _, ring := range rings {
-			if err := validateCoordinates(ring); err != nil {
-				return err
+			w, err := validateRingWithAntimeridian(ring)
+			if err != nil {
+				return errSlice(err), nil
 			}
-			if err := validateRing(ring); err != nil {
-				return err
-			}
+			warns = append(warns, w...)
 		}
 	}
-	return nil
+	return nil, warns
 }

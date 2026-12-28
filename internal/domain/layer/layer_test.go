@@ -564,6 +564,90 @@ func TestGeoRFC7946(t *testing.T) {
 	}
 }
 
+func assertGeoJSONUnchanged(t *testing.T, encoded, geom string) {
+	t.Helper()
+	var got struct {
+		Nodes []struct {
+			Geoms []struct {
+				GeoJSON map[string]any `json:"geojson"`
+			} `json:"geoms"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(encoded), &got); err != nil {
+		t.Fatalf("разбор JSON: %v", err)
+	}
+	var want map[string]any
+	if err := json.Unmarshal([]byte(geom), &want); err != nil {
+		t.Fatalf("разбор ожидаемой геометрии: %v", err)
+	}
+	if len(got.Nodes) < 2 || len(got.Nodes[1].Geoms) != 1 ||
+		!reflect.DeepEqual(got.Nodes[1].Geoms[0].GeoJSON, want["geojson"]) {
+		t.Fatalf("исходная геометрия не сохранена: %s", encoded)
+	}
+}
+
+func TestGeoAntimeridianWarning(t *testing.T) {
+	crossingLine := `[[170,0],[-170,10]]`
+	crossingRing := `[[170,0],[-170,0],[-170,10],[170,10],[170,0]]`
+	tests := []struct {
+		name     string
+		geom     string
+		wantWarn bool
+	}{
+		{
+			name:     "LineString через антимеридиан",
+			geom:     fmt.Sprintf(`{"geojson":{"type":"LineString","coordinates":%s},"precision":"district"}`, crossingLine),
+			wantWarn: true,
+		},
+		{
+			name:     "Polygon через антимеридиан",
+			geom:     fmt.Sprintf(`{"geojson":{"type":"Polygon","coordinates":[%s]},"precision":"area"}`, crossingRing),
+			wantWarn: true,
+		},
+		{
+			name:     "MultiLineString через антимеридиан",
+			geom:     fmt.Sprintf(`{"geojson":{"type":"MultiLineString","coordinates":[%s]},"precision":"district"}`, crossingLine),
+			wantWarn: true,
+		},
+		{
+			name:     "MultiPolygon через антимеридиан",
+			geom:     fmt.Sprintf(`{"geojson":{"type":"MultiPolygon","coordinates":[[%s]]},"precision":"area"}`, crossingRing),
+			wantWarn: true,
+		},
+		{
+			name:     "GeometryCollection через антимеридиан",
+			geom:     fmt.Sprintf(`{"geojson":{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":%s}]},"precision":"district"}`, crossingLine),
+			wantWarn: true,
+		},
+		{
+			name:     "разность долгот ровно 180 без предупреждения",
+			geom:     `{"geojson":{"type":"LineString","coordinates":[[-90,0],[90,0]]},"precision":"district"}`,
+			wantWarn: false,
+		},
+		{
+			name:     "MultiPoint не образует отрезков",
+			geom:     `{"geojson":{"type":"MultiPoint","coordinates":[[170,0],[-170,0]]},"precision":"point"}`,
+			wantWarn: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := geoLayer(tt.geom)
+			res := decodeLayer(t, raw).Validate()
+			if tt.wantWarn {
+				requireState(t, res, layer.ValidationWarning, nil, layer.ErrIncompleteCheck)
+			} else {
+				requireState(t, res, layer.ValidationValid, nil, nil)
+			}
+			var buf bytes.Buffer
+			if err := layer.Encode(&buf, decodeLayer(t, raw)); err != nil {
+				t.Fatalf("Encode вернул ошибку: %v", err)
+			}
+			assertGeoJSONUnchanged(t, buf.String(), tt.geom)
+		})
+	}
+}
+
 func TestClaimMetaRejectedAndStatus(t *testing.T) {
 	tests := []struct {
 		name      string

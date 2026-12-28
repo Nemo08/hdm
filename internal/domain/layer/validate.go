@@ -233,7 +233,8 @@ func validateNode(n Node, index int, defaultCalendar string) ([]error, []error) 
 		if !slices.Contains([]string{PrecisionPoint, PrecisionSettlement, PrecisionDistrict, PrecisionArea}, g.Precision) {
 			errs = append(errs, wrapErr(ErrInvalidGeometry, "недопустимая precision: "+g.Precision))
 		}
-		errs = append(errs, validateGeoJSON(&g.GeoJSON)...)
+		geErrs, geWarns := validateGeoJSON(&g.GeoJSON)
+		errs, warns = append(errs, geErrs...), append(warns, geWarns...)
 		e, w := validateOptionalTime(g.When, defaultCalendar)
 		errs, warns = append(errs, e...), append(warns, w...)
 	}
