@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HDM — Timeline &amp; Map Prototype</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div id="main-area">
@@ -36,16 +36,19 @@
 
     <aside id="layers-sidebar" class="floating-panel" aria-label="Слои">
       <div class="panel-head">
-        <div class="panel-title">Слои проекта</div>
+        <div class="panel-title-row">
+          <div class="panel-title">СЛОИ ПРОЕКТА</div>
+          <button class="add-layer-btn" id="add-layer-btn" type="button" title="Добавить слой" aria-haspopup="true" aria-expanded="false" aria-label="Добавить слой">+</button>
+          <div class="add-menu" id="add-menu" role="menu" hidden>
+            <button class="add-menu-item" id="menu-load-layer" type="button" role="menuitem">Загрузить LAYER JSON</button>
+          </div>
+        </div>
+        <div id="load-status" class="load-status"></div>
         <div class="search-wrap">
           <span class="icon">⌕</span>
           <input type="text" class="search-input" id="layer-search" placeholder="Фильтр по слоям…" aria-label="Фильтр по слоям" />
         </div>
-        <div class="layer-actions">
-          <button class="layer-load-btn" id="load-layer-btn" type="button">Загрузить LAYER JSON</button>
-          <input type="file" id="layer-file-input" accept=".json,application/json" hidden />
-          <div id="load-status" class="load-status"></div>
-        </div>
+        <input type="file" id="layer-file-input" accept=".json,application/json" hidden />
       </div>
       <div class="layer-tree" id="layer-tree"></div>
     </aside>
@@ -77,9 +80,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data-adapter.js?v=3"></script>
-  <script src="app.config.js?v=1"></script>
-  <script src="app.registry.js?v=5"></script>
-  <script src="app.js?v=21"></script>
+  <script src="data-adapter.js?v=4"></script>
+  <script src="app.config.js?v=2"></script>
+  <script src="app.registry.js?v=7"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

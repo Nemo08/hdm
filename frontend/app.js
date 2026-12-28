@@ -1,65 +1,27 @@
-function createDataset(id, name, icon, color, layersConfig, loaderFn) {
-  const ds = {
-    id, name, icon, color, loaded: true,
-    layers: layersConfig.map(l => Object.assign({}, l, { visible: l.visible !== undefined ? l.visible : true }))
-  };
-  state.datasets[id] = ds;
-  if (typeof loaderFn === 'function') loaderFn();
-  rebuildSearchIndex();
+// ---------- Project tree (layers) ----------
 
-  const treeEl = document.getElementById('layer-tree');
-  if (!treeEl) return;
-
-  const groupEl = document.createElement('div');
-  groupEl.className = 'tree-group';
-  groupEl.dataset.datasetId = id;
-  groupEl.innerHTML = '<div class="tree-group-header" role="button" tabindex="0" aria-expanded="true">'
-    + '<span class="tree-toggle">▾</span>'
-    + '<span class="tree-group-icon">' + icon + '</span>'
-    + '<span>' + name + '</span>'
-    + '<span class="tree-group-count">' + layersConfig.length + '</span></div>'
-    + '<div class="tree-layers" style="max-height:' + (layersConfig.length * 40) + 'px"></div>';
-
-  const header = groupEl.querySelector('.tree-group-header');
-  const toggleGroup = () => {
-    groupEl.classList.toggle('collapsed');
-    header.setAttribute('aria-expanded', String(!groupEl.classList.contains('collapsed')));
-  };
-  header.onclick = toggleGroup;
-  header.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(); } };
-
-  const layersContainer = groupEl.querySelector('.tree-layers');
-  layersConfig.forEach(layer => {
-    const layerEl = document.createElement('div');
-    layerEl.className = 'tree-layer';
-    layerEl.dataset.layerId = layer.id;
-    layerEl.dataset.datasetId = id;
-    layerEl.setAttribute('role', 'button');
-    layerEl.setAttribute('tabindex', '0');
-    layerEl.setAttribute('aria-pressed', 'true');
-    layerEl.innerHTML = '<div class="visibility-icon">◉</div>'
-      + '<div class="layer-dot" style="background:' + (layer.color || color) + '"></div>'
-      + '<span class="layer-name">' + layer.label + '</span>'
-      + '<span class="layer-type-badge">' + layer.type + '</span>';
-
-    const toggleLayer = () => {
-      const l = ds.layers.find(ll => ll.id === layer.id);
-      l.visible = !l.visible;
-      layerEl.classList.toggle('hidden', !l.visible);
-      layerEl.setAttribute('aria-pressed', String(l.visible));
-      renderAll();
+// Datasets mirror layer entries for renderers/hit-tests (one dataset per LAYER).
+function syncDatasets() {
+  state.datasets = {};
+  for (const entry of HDMDataAdapter.getLayers()) {
+    state.datasets[entry.uid] = {
+      id: entry.uid,
+      name: entry.meta.title,
+      loaded: true,
+      layers: LAYER_GROUPS.map(g => ({ id: g.group, type: g.type, label: g.label, visible: entry.visible }))
     };
-    layerEl.onclick = (e) => { e.stopPropagation(); toggleLayer(); };
-    layerEl.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggleLayer(); } };
-    layersContainer.appendChild(layerEl);
-  });
-
-  treeEl.appendChild(groupEl);
+  }
 }
 
 function isLayerVisible(datasetId, layerType) {
   const ds = state.datasets[datasetId];
   if (!ds) return false;
+  const gf = state.groupFilter;
+  if (gf) {
+    if (gf.uid !== datasetId) return false;
+    const def = LAYER_GROUPS.find(g => g.group === gf.group);
+    if (!def || def.type !== layerType) return false;
+  }
   const layer = ds.layers.find(l => l.type === layerType);
   return layer ? layer.visible : false;
 }
@@ -68,8 +30,150 @@ function getActiveDatasets() {
   return Object.values(state.datasets).filter(ds => ds.loaded);
 }
 
+function groupCount(entry, group) {
+  return group === 'edges' ? entry.counts.edges : entry.counts[group];
+}
+
+function renderLayerTree() {
+  const treeEl = document.getElementById('layer-tree');
+  if (!treeEl) return;
+  treeEl.innerHTML = '';
+  const entries = HDMDataAdapter.getLayers();
+  if (!entries.length) {
+    const empty = document.createElement('div');
+    empty.className = 'tree-empty';
+    empty.innerHTML = 'Проект пуст. Нажмите <b>+</b> в заголовке, чтобы загрузить LAYER JSON.';
+    treeEl.appendChild(empty);
+    return;
+  }
+  for (const entry of entries) {
+    treeEl.appendChild(buildLayerEntryEl(entry));
+  }
+  applyLayerSearchFilter();
+}
+
+function buildLayerEntryEl(entry) {
+  const el = document.createElement('div');
+  el.className = 'tree-entry'
+    + (entry.visible ? '' : ' hidden')
+    + (entry.collapsed ? ' collapsed' : '')
+    + (state.selectedLayerUid === entry.uid ? ' selected' : '');
+  el.dataset.uid = entry.uid;
+
+  const header = document.createElement('div');
+  header.className = 'tree-entry-header';
+  header.setAttribute('role', 'button');
+  header.setAttribute('tabindex', '0');
+  header.setAttribute('aria-expanded', String(!entry.collapsed));
+  header.innerHTML = '<span class="tree-toggle">▾</span>'
+    + '<span class="tree-vis" role="button" tabindex="0" title="' + (entry.visible ? 'Скрыть слой' : 'Показать слой') + '" aria-label="' + (entry.visible ? 'Скрыть слой' : 'Показать слой') + '">' + (entry.visible ? '◉' : '○') + '</span>'
+    + '<span class="tree-entry-title">' + entry.meta.title + '</span>'
+    + '<span class="entry-badge">v' + entry.meta.format_version + '</span>';
+
+  const visEl = header.querySelector('.tree-vis');
+  visEl.onclick = (e) => { e.stopPropagation(); toggleLayerVisibility(entry.uid); };
+  visEl.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggleLayerVisibility(entry.uid); } };
+
+  const toggleEl = header.querySelector('.tree-toggle');
+  toggleEl.onclick = (e) => {
+    e.stopPropagation();
+    entry.collapsed = !entry.collapsed;
+    el.classList.toggle('collapsed', entry.collapsed);
+    header.setAttribute('aria-expanded', String(!entry.collapsed));
+  };
+
+  header.onclick = () => selectLayer(entry.uid);
+  header.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectLayer(entry.uid); } };
+
+  el.appendChild(header);
+
+  const groupsEl = document.createElement('div');
+  groupsEl.className = 'tree-groups';
+  for (const g of LAYER_GROUPS) {
+    const row = document.createElement('div');
+    row.className = 'tree-group-row';
+    row.dataset.group = g.group;
+    row.setAttribute('role', 'button');
+    row.setAttribute('tabindex', '0');
+    row.innerHTML = '<span class="group-label">' + g.label + '</span><span class="group-count">' + groupCount(entry, g.group) + '</span>';
+    const activate = () => selectGroup(entry.uid, g.group);
+    row.onclick = activate;
+    row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } };
+    groupsEl.appendChild(row);
+  }
+  el.appendChild(groupsEl);
+  return el;
+}
+
+function refreshTreeSelection() {
+  document.querySelectorAll('.tree-entry').forEach(el => {
+    el.classList.toggle('selected', el.dataset.uid === state.selectedLayerUid);
+  });
+  document.querySelectorAll('.tree-group-row').forEach(row => {
+    const gf = state.groupFilter;
+    const entryEl = row.closest('.tree-entry');
+    const selected = !!gf && !!entryEl && entryEl.dataset.uid === gf.uid && row.dataset.group === gf.group;
+    row.classList.toggle('selected', selected);
+  });
+}
+
+function selectLayer(uid) {
+  if (state.selectedLayerUid === uid) {
+    // Повторный клик по активному слою снимает выбор.
+    state.selectedLayerUid = null;
+    state.groupFilter = null;
+    updateInfo(null);
+  } else {
+    state.selectedLayerUid = uid;
+    state.groupFilter = null;
+    updateInfo({ type: 'layer', uid: uid });
+  }
+  refreshTreeSelection();
+}
+
+function toggleLayerVisibility(uid) {
+  const entry = HDMDataAdapter.getLayerEntry(uid);
+  if (!entry) return;
+  HDMDataAdapter.setLayerVisible(uid, !entry.visible);
+  syncDatasets();
+  rebuildSearchIndex();
+  renderLayerTree();
+  renderAll();
+}
+
+function selectGroup(uid, group) {
+  state.selectedLayerUid = uid;
+  if (state.groupFilter && state.groupFilter.uid === uid && state.groupFilter.group === group) {
+    // Повторный клик по выбранной группе снимает фильтр.
+    state.groupFilter = null;
+    updateInfo({ type: 'layer', uid: uid });
+  } else {
+    state.groupFilter = { uid: uid, group: group };
+    updateInfo({ type: 'group', uid: uid, group: group });
+  }
+  refreshTreeSelection();
+  renderAll();
+}
+
+function applyLayerSearchFilter() {
+  const input = document.getElementById('layer-search');
+  const q = input ? input.value.trim().toLowerCase() : '';
+  document.querySelectorAll('.tree-entry').forEach(el => {
+    const title = el.querySelector('.tree-entry-title').textContent.toLowerCase();
+    const titleMatch = !q || title.includes(q);
+    let anyGroupShown = false;
+    el.querySelectorAll('.tree-group-row').forEach(row => {
+      const label = row.querySelector('.group-label').textContent.toLowerCase();
+      const show = !q || label.includes(q) || titleMatch;
+      row.style.display = show ? '' : 'none';
+      if (show) anyGroupShown = true;
+    });
+    el.style.display = (!q || titleMatch || anyGroupShown) ? '' : 'none';
+  });
+}
+
 // Data is provided by HDMDataAdapter (data-adapter.js) — single source of truth.
-// HDMDataAdapter.loadDemo(CFG) must be called before datasets are created.
+// Layer entries are added via HDMDataAdapter.setLayerData / loadLayerFile.
 
 function rebuildSearchIndex() {
   state.allItems = [];
@@ -148,8 +252,8 @@ function navigateToItem(type, id, year, label) {
     }
   } else if (type === 'event') {
     const byId = HDMDataAdapter.getObjectById(id);
-    const e = (byId && byId.type === 'event' ? byId : null) || HDMDataAdapter.getGraphData().familyEvents.find(ev =>
-      ev.type === 'event' && (String(ev.personId) === String(id) || ev.label === label) && (!year || ev.year === year)
+    const e = (byId && byId.kind === 'event' ? byId : null) || HDMDataAdapter.getGraphData().familyEvents.find(ev =>
+      ev.kind === 'event' && (String(ev.personId) === String(id) || ev.label === label) && (!year || ev.year === year)
     );
     if (e) {
       if (state.view !== 'graph') setView('graph');
@@ -168,14 +272,14 @@ function navigateToItem(type, id, year, label) {
   } else if (type === 'geo') {
     // Canonical event id or legacy geo-event key
     const eventById = (!String(id).startsWith('loc')) ? HDMDataAdapter.getObjectById(id) : null;
-    if (String(id).startsWith('geo-event:') || (eventById && eventById.type === 'event')) {
+    if (String(id).startsWith('geo-event:') || (eventById && eventById.kind === 'event')) {
       let ev = null;
       if (String(id).startsWith('geo-event:')) {
         const parts = String(id).split(':');
         const personId = Number(parts[1]);
         const evYear = Number(parts[2]);
         const evLabel = parts.slice(3).join(':');
-        ev = HDMDataAdapter.getGraphData().familyEvents.find(e => e.type === 'event' && e.personId === personId && e.year === evYear && e.label === evLabel);
+        ev = HDMDataAdapter.getGraphData().familyEvents.find(e => e.kind === 'event' && e.personId === personId && e.year === evYear && e.label === evLabel);
       } else {
         ev = eventById;
       }
@@ -272,7 +376,6 @@ function getGeoEventsForTime(adapter, currentYear) {
 function renderGeoMarkers() {
   if (!map || !geoLayer || typeof L === 'undefined') return;
   geoLayer.clearLayers();
-  if (!state.datasets.geo || !isLayerVisible('geo', 'geo')) return;
 
   const currentYear = getCurrentYearFromOffset();
   const geoEvents = getGeoEventsForTime(HDMDataAdapter, currentYear);
@@ -282,6 +385,7 @@ function renderGeoMarkers() {
   // Show base location only when it has a geo-event in the current time window (or is selected)
   locations.forEach(loc => {
     if (loc.lat == null || loc.lng == null) return;
+    if (!isLayerVisible(loc.layerId, 'geo')) return;
     const isSel = state.selectedItem && state.selectedItem.type === 'geo' && state.selectedItem.kind !== 'event' && state.selectedItem.id === loc.id;
     const active = activeLocIds.has(loc.id);
     if (!active && !isSel) return;
@@ -303,6 +407,7 @@ function renderGeoMarkers() {
 
   geoEvents.forEach(ev => {
     if (ev.lat == null || ev.lng == null) return;
+    if (!isLayerVisible(ev.layerId, 'event')) return;
     const isSel = state.selectedItem && state.selectedItem.type === 'geo' && state.selectedItem.kind === 'event' && state.selectedItem.id === ev.id;
     const start = ev.startYear ?? ev.year;
     const end = ev.endYear ?? ev.year;
@@ -370,6 +475,7 @@ function renderGraph() {
 
   const t = getTransforms();
   const cx = canvas.width / 2;
+  const datasets = getActiveDatasets();
 
   // current-year vertical line
   ctx.strokeStyle = 'rgba(232, 184, 109, 0.22)';
@@ -379,13 +485,15 @@ function renderGraph() {
   ctx.lineTo(cx, canvas.height - 96);
   ctx.stroke();
 
-  // historical zones
-  if (TypeRegistry.renderers.historical && state.datasets.world) {
-    TypeRegistry.renderers.historical(ctx, t, state, HDMDataAdapter, state.datasets.world);
+  // historical zones (legacy renderer; LAYER entries provide no historical events)
+  if (TypeRegistry.renderers.historical) {
+    for (const ds of datasets) {
+      TypeRegistry.renderers.historical(ctx, t, state, HDMDataAdapter, ds);
+    }
   }
 
-  // connection lines
-  if (isLayerVisible('family', 'connection')) {
+  // connection lines (legacy birth/marriage; LAYER mapping produces none)
+  if (datasets.some(ds => isLayerVisible(ds.id, 'connection'))) {
     const graphData = HDMDataAdapter.getGraphData();
     graphData.familyEvents.filter(e => e.type === 'birth').forEach(e => {
       const child = graphData.people.find(p => p.id === e.childId);
@@ -406,17 +514,21 @@ function renderGraph() {
   }
 
   // people
-  if (TypeRegistry.renderers.person && state.datasets.family) {
-    TypeRegistry.renderers.person(ctx, t, state, HDMDataAdapter, state.datasets.family);
+  if (TypeRegistry.renderers.person) {
+    for (const ds of datasets) {
+      TypeRegistry.renderers.person(ctx, t, state, HDMDataAdapter, ds);
+    }
   }
 
   // events
-  if (TypeRegistry.renderers.event && state.datasets.family) {
-    TypeRegistry.renderers.event(ctx, t, state, HDMDataAdapter, state.datasets.family);
+  if (TypeRegistry.renderers.event) {
+    for (const ds of datasets) {
+      TypeRegistry.renderers.event(ctx, t, state, HDMDataAdapter, ds);
+    }
   }
 
   // name labels (keep out of panels; hide when bar is offscreen)
-  if (isLayerVisible('family', 'person')) {
+  if (datasets.some(ds => isLayerVisible(ds.id, 'person'))) {
     const layersPanel = document.getElementById('layers-sidebar');
     const infoPanel = document.getElementById('info-sidebar');
     const layersOpen = layersPanel && !layersPanel.classList.contains('collapsed');
@@ -608,6 +720,34 @@ function isSameItem(a, b) {
   return false;
 }
 
+function setLoadStatus(text, cls) {
+  const el = document.getElementById('load-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'load-status' + (cls ? ' ' + cls : '');
+}
+
+function afterLayerLoaded(info) {
+  syncDatasets();
+  rebuildSearchIndex();
+  renderLayerTree();
+  renderAll();
+  // Новый слой становится активным: показываем его метаданные.
+  state.selectedLayerUid = info.uid;
+  state.groupFilter = null;
+  refreshTreeSelection();
+  updateInfo({ type: 'layer', uid: info.uid });
+  setLoadStatus('');
+}
+
+function handleLayerFile(file) {
+  setLoadStatus('Загрузка...', '');
+  HDMDataAdapter.loadLayerFile(file).then(afterLayerLoaded).catch(err => {
+    setLoadStatus('Ошибка загрузки: ' + (err && err.message ? err.message : String(err)), 'is-error');
+    console.error('LAYER load error', err);
+  });
+}
+
 function initApp() {
   canvas = document.getElementById('canvas');
   ctx = canvas.getContext('2d', { alpha: false });
@@ -615,27 +755,6 @@ function initApp() {
   trackWrapper = document.getElementById('track-wrapper');
   globalCursor = document.getElementById('global-cursor');
   yearDisplay = document.getElementById('year-display');
-
-  function ensureDefaultDatasets() {
-    if (!state.datasets.family) {
-      createDataset('family', 'Семейное древо', '👨‍👩‍👧‍👦', '#6aa9ff', [
-        { id: 'people', type: 'person', label: 'Люди и линии жизни', color: '#6aa9ff' },
-        { id: 'events', type: 'event', label: 'Личные события', color: '#e8b86d' },
-        { id: 'connections', type: 'connection', label: 'Связи и рождения', color: '#4cd495' }
-      ], null);
-    }
-    if (!state.datasets.world) {
-      createDataset('world', 'Мировые события', '🌍', '#f07b82', [
-        { id: 'history', type: 'historical', label: 'Войны и эпохи', color: '#f07b82' }
-      ], null);
-    }
-    if (!state.datasets.geo) {
-      createDataset('geo', 'География', '🗺️', '#4cd495', [
-        { id: 'locations', type: 'geo', label: 'Города и локации', color: '#4cd495' }
-      ], null);
-    }
-  }
-  window.ensureDefaultDatasets = ensureDefaultDatasets;
 
   // Panel toggles
   const layersSidebar = document.getElementById('layers-sidebar');
@@ -664,20 +783,44 @@ function initApp() {
   if (zoomOut) zoomOut.onclick = () => zoomAroundCursor(1 / 1.4);
   if (zoomReset) zoomReset.onclick = () => { state.scale = 1; centerOnYear(1950); renderAll(); };
 
+  // Layer tree + add-layer menu
+  renderLayerTree();
+
+  const addLayerBtn = document.getElementById('add-layer-btn');
+  const addMenu = document.getElementById('add-menu');
+  const layerFileInput = document.getElementById('layer-file-input');
+  const closeAddMenu = () => {
+    if (!addMenu) return;
+    addMenu.setAttribute('hidden', '');
+    if (addLayerBtn) addLayerBtn.setAttribute('aria-expanded', 'false');
+  };
+  if (addLayerBtn && addMenu) {
+    addLayerBtn.onclick = (e) => {
+      e.stopPropagation();
+      const willOpen = addMenu.hasAttribute('hidden');
+      if (willOpen) addMenu.removeAttribute('hidden'); else closeAddMenu();
+      addLayerBtn.setAttribute('aria-expanded', String(willOpen));
+    };
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#add-layer-btn') && !e.target.closest('#add-menu')) closeAddMenu();
+    });
+    const menuLoadLayer = document.getElementById('menu-load-layer');
+    if (menuLoadLayer && layerFileInput) {
+      menuLoadLayer.onclick = () => { closeAddMenu(); layerFileInput.click(); };
+    }
+  }
+  if (layerFileInput) {
+    layerFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleLayerFile(file);
+      layerFileInput.value = '';
+    });
+  }
+
   // Layer search
   const layerSearch = document.getElementById('layer-search');
   if (layerSearch) {
-    layerSearch.addEventListener('input', e => {
-      const q = e.target.value.toLowerCase();
-      document.querySelectorAll('.tree-layer').forEach(el => {
-        const name = el.querySelector('.layer-name').textContent.toLowerCase();
-        el.style.display = name.includes(q) ? '' : 'none';
-      });
-      document.querySelectorAll('.tree-group').forEach(g => {
-        const hasVisible = g.querySelectorAll('.tree-layer:not([style*="display: none"])').length > 0;
-        g.style.display = hasVisible ? '' : 'none';
-      });
-    });
+    layerSearch.addEventListener('input', applyLayerSearchFilter);
   }
 
   // Global search
@@ -692,42 +835,6 @@ function initApp() {
     const sr = document.getElementById('search-results');
     if (sr && !e.target.closest('#global-search-wrapper')) sr.classList.remove('visible');
   });
-
-  // LAYER JSON loading
-  const loadLayerBtn = document.getElementById('load-layer-btn');
-  const layerFileInput = document.getElementById('layer-file-input');
-  const loadStatus = document.getElementById('load-status');
-  if (loadLayerBtn && layerFileInput) {
-    loadLayerBtn.onclick = () => layerFileInput.click();
-    layerFileInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      try {
-        if (loadStatus) { loadStatus.textContent = 'Загрузка...'; loadStatus.className = 'load-status'; }
-        const text = await file.text();
-        const info = await HDMDataAdapter.loadLayerText(text);
-        ensureDefaultDatasets();
-        rebuildSearchIndex();
-        renderAll();
-        if (loadStatus) {
-          const ro = info && info.readOnly;
-          const title = info && info.title ? info.title : 'LAYER';
-          loadStatus.textContent = ro
-            ? title + ' загружен (format_version=' + info.format_version + ', только для чтения)'
-            : title + ' загружен (format_version=' + (info ? info.format_version : '?') + ')';
-          loadStatus.className = 'load-status ' + (ro ? 'is-readonly' : 'is-ok');
-        }
-      } catch (err) {
-        if (loadStatus) {
-          loadStatus.textContent = 'Ошибка загрузки: ' + (err && err.message ? err.message : String(err));
-          loadStatus.className = 'load-status is-error';
-        }
-        console.error('LAYER load error', err);
-      } finally {
-        layerFileInput.value = '';
-      }
-    });
-  }
 
   // View switcher
   document.querySelectorAll('.view-btn').forEach(b => { b.onclick = () => setView(b.dataset.view); });

@@ -33,11 +33,21 @@ function claimMetaHtml(item) {
   return parts.join('');
 }
 
+// Groups of a LAYER entry shown in the project tree (type = renderer/hit-test group key).
+const LAYER_GROUPS = [
+  { group: 'actor', type: 'person', label: 'Люди' },
+  { group: 'event', type: 'event', label: 'События' },
+  { group: 'place', type: 'geo', label: 'Места' },
+  { group: 'object', type: 'object', label: 'Объекты' },
+  { group: 'edges', type: 'connection', label: 'Связи' }
+];
+
 TypeRegistry.register('person', {
   render(ctx, t, s, data, ds) {
     if (!isLayerVisible(ds.id, 'person')) return;
-    data.getGraphData().people.forEach(p => {
-      const le = data.getGraphData().familyEvents.find(e => e.type === 'life' && e.personId === p.id);
+    const graph = data.getGraphData();
+    graph.people.filter(p => p.layerId === ds.id).forEach(p => {
+      const le = graph.familyEvents.find(e => e.kind === 'life' && e.personId === p.id);
       if (!le || le.start == null) return;
       const isHov = s.hoverItem && s.hoverItem.type === 'person' && s.hoverItem.id === p.id;
       const isSel = s.selectedItem && s.selectedItem.type === 'person' && s.selectedItem.id === p.id;
@@ -61,8 +71,10 @@ TypeRegistry.register('person', {
   },
   hitTest(mx, my, t, s, data, ds) {
     if (!isLayerVisible(ds.id, 'person')) return null;
-    for (const p of data.getGraphData().people) {
-      const le = data.getGraphData().familyEvents.find(ev => ev.type === 'life' && ev.personId === p.id);
+    const graph = data.getGraphData();
+    for (const p of graph.people) {
+      if (p.layerId !== ds.id) continue;
+      const le = graph.familyEvents.find(ev => ev.kind === 'life' && ev.personId === p.id);
       if (le && Math.abs(my - t.y2s(le.lane)) < 7 && mx >= t.x2s(le.start) && mx <= t.x2s(le.end)) {
         return { type: 'person', id: p.id };
       }
@@ -81,7 +93,7 @@ TypeRegistry.register('person', {
   },
   searchIndex(data) {
     return data.getGraphData().people.map(p => ({
-      type: 'person', id: p.id, title: p.name || p.label, subtitle: (p.birth != null ? p.birth : '?') + '–' + (p.death || 'н.в.'), color: p.color,
+      type: 'person', id: p.id, layerId: p.layerId, title: p.name || p.label, subtitle: (p.birth != null ? p.birth : '?') + '–' + (p.death || 'н.в.'), color: p.color,
       desc: (Array.isArray(p.alt_names) ? p.alt_names.join(' ') : '') + ' ' + (p.note || '')
     }));
   }
@@ -90,7 +102,7 @@ TypeRegistry.register('person', {
 TypeRegistry.register('event', {
   render(ctx, t, s, data, ds) {
     if (!isLayerVisible(ds.id, 'event')) return;
-    data.getGraphData().familyEvents.filter(e => e.type === 'event').forEach(e => {
+    data.getGraphData().familyEvents.filter(e => e.kind === 'event' && e.layerId === ds.id).forEach(e => {
       const year = e.year != null ? e.year : e.start;
       if (year == null || e.lane == null) return;
       const isHov = s.hoverItem && s.hoverItem.type === 'event' && String(s.hoverItem.id || '') === String(e.id || '') && s.hoverItem.personId === e.personId && s.hoverItem.year === year;
@@ -112,7 +124,7 @@ TypeRegistry.register('event', {
     if (!isLayerVisible(ds.id, 'event')) return null;
     for (const e of data.getGraphData().familyEvents) {
       const year = e.year != null ? e.year : e.start;
-      if (e.type === 'event' && year != null && Math.hypot(mx - t.x2s(year), my - t.y2s(e.lane)) < 12) {
+      if (e.kind === 'event' && e.layerId === ds.id && year != null && Math.hypot(mx - t.x2s(year), my - t.y2s(e.lane)) < 12) {
         return { type: 'event', id: e.id, personId: e.personId, year: year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId };
       }
     }
@@ -135,11 +147,11 @@ TypeRegistry.register('event', {
       + '</div><span class="info-tag" style="background:rgba(232,184,109,0.16);color:#e8b86d">Событие</span></div>';
   },
   searchIndex(data) {
-    return data.getGraphData().familyEvents.filter(e => e.type === 'event').map(e => {
+    return data.getGraphData().familyEvents.filter(e => e.kind === 'event').map(e => {
       const p = e.personId != null ? data.getObjectById(e.personId) : null;
       const year = e.year != null ? e.year : e.start;
       return {
-        type: 'event', id: e.id, personId: e.personId, year: year, label: e.label, desc: e.desc,
+        type: 'event', id: e.id, layerId: e.layerId, personId: e.personId, year: year, label: e.label, desc: e.desc,
         title: e.label || e.desc || 'Событие', subtitle: (year != null ? year : '?') + (p ? ' · ' + (p.name || p.label) : ''),
         color: '#e8b86d'
       };
@@ -223,7 +235,7 @@ TypeRegistry.register('geo', {
   searchIndex(data) {
     const mapData = data.getMapData();
     const locItems = mapData.locations.map(loc => ({
-      type: 'geo', kind: 'location', id: loc.id, name: loc.name, lat: loc.lat, lng: loc.lng,
+      type: 'geo', kind: 'location', id: loc.id, layerId: loc.layerId, name: loc.name, lat: loc.lat, lng: loc.lng,
       title: loc.name || loc.label, subtitle: (loc.lat != null ? loc.lat.toFixed(2) + '°N, ' + loc.lng.toFixed(2) + '°E' : ''), color: '#4cd495'
     }));
     const eventItems = mapData.geoEvents.map(e => {
@@ -255,7 +267,60 @@ TypeRegistry.register('object', {
   searchIndex(data) {
     const objs = (data.getLayerObjects ? data.getLayerObjects() : []);
     return objs.map(function (o) {
-      return { type: 'object', id: o.id, title: o.label || o.name || 'Объект', subtitle: o.kind || 'object', color: '#6aa9ff' };
+      return { type: 'object', id: o.id, layerId: o.layerId, title: o.label || o.name || 'Объект', subtitle: o.kind || 'object', color: '#6aa9ff' };
     });
+  }
+});
+
+// Metadata card for a selected LAYER entry (right panel). Only present fields are shown.
+TypeRegistry.register('layer', {
+  infoCard(item, s, data) {
+    const entry = (data.getLayerEntry ? data.getLayerEntry(item.uid) : null);
+    if (!entry) return '<div class="empty-state">Слой не найден</div>';
+    const meta = entry.meta;
+    const parts = [];
+    function row(label, value) {
+      if (value == null || value === '') return;
+      parts.push('<div><span>' + label + ':</span> ' + value + '</div>');
+    }
+    row('ID', meta.id);
+    row('format_version', meta.format_version);
+    row('version', meta.version);
+    row('updated_at', meta.updated_at);
+    row('calendar_default', meta.calendar_default);
+    if (Array.isArray(meta.author) && meta.author.length) {
+      const names = meta.author.map(function (a) {
+        return (a && (a.name || a.orcid || a.contact || a.url)) || '';
+      }).filter(Boolean).join(', ');
+      row('Авторы', names);
+    }
+    row('license', meta.license);
+    row('citation', meta.citation);
+    const counts = entry.counts;
+    const countsLine = LAYER_GROUPS.map(function (g) {
+      const n = g.group === 'edges' ? counts.edges : counts[g.group];
+      return g.label + ' ' + n;
+    }).join(' · ');
+    return '<div class="info-card"><div class="info-title">' + meta.title
+      + '</div><div class="info-meta">' + parts.join('')
+      + '<div class="layer-counts">' + countsLine + '</div>'
+      + '</div><span class="info-tag" style="background:rgba(232,184,109,0.16);color:#e8b86d">Слой'
+      + (meta.format_version > 1 ? ' · только для чтения' : '')
+      + (entry.visible ? '' : ' · скрыт') + '</span></div>';
+  }
+});
+
+// Card for a selected tree group (content filtering of the views).
+TypeRegistry.register('group', {
+  infoCard(item, s, data) {
+    const entry = (data.getLayerEntry ? data.getLayerEntry(item.uid) : null);
+    const def = LAYER_GROUPS.find(function (g) { return g.group === item.group; });
+    if (!entry || !def) return '<div class="empty-state">Группа не найдена</div>';
+    const count = item.group === 'edges' ? entry.counts.edges : entry.counts[item.group];
+    return '<div class="info-card"><div class="info-title">' + def.label
+      + '</div><div class="info-meta">'
+      + '<div><span>Слой:</span> ' + entry.meta.title + '</div>'
+      + '<div><span>Количество:</span> ' + count + '</div>'
+      + '</div><span class="info-tag" style="background:rgba(106,169,255,0.16);color:#6aa9ff">Группа · фильтр представления</span></div>';
   }
 });

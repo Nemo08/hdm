@@ -35,6 +35,8 @@ const state = {
   selectedItem: null,
   selectedId: null,
   selectedType: null,
+  selectedLayerUid: null,
+  groupFilter: null,
   datasets: {},
   allItems: []
 };

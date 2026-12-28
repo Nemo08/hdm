@@ -13,30 +13,50 @@ function loadAdapter() {
   return sandbox.window.HDMDataAdapter;
 }
 
-const CFG = {
-  startYear: 1900,
-  endYear: 2030,
-  colors: ['#6aa9ff', '#4cd495', '#e8b86d', '#f07b82', '#c792ea', '#7ec8ff', '#f78fb3', '#56d564']
-};
-
 const DEMO_LAYER = fs.readFileSync(path.join(__dirname, 'demo-layer.json'), 'utf8');
 
-test('demo adapter still loads demo data', function () {
+test('empty adapter state (project tree startup)', function () {
   const adapter = loadAdapter();
-  adapter.loadDemo(CFG);
+  if (adapter.getLayers().length !== 0) { throw new Error('getLayers must be empty'); }
   const graph = adapter.getGraphData();
-  if (graph.people.length !== 8) { throw new Error('people: ' + graph.people.length); }
-  if (graph.familyEvents.length < 8) { throw new Error('familyEvents: ' + graph.familyEvents.length); }
-  if (adapter.getMapData().locations.length !== 5) { throw new Error('locations: ' + adapter.getMapData().locations.length); }
+  if (graph.people.length || graph.familyEvents.length || graph.historicalEvents.length || graph.edges.length) {
+    throw new Error('graph data must be empty');
+  }
+  const map = adapter.getMapData();
+  if (map.locations.length || map.geoEvents.length) { throw new Error('map data must be empty'); }
+  if (adapter.getLayerObjects().length !== 0) { throw new Error('objects must be empty'); }
+  if (adapter.getLayerInfo() !== null) { throw new Error('getLayerInfo must be null'); }
+  if (adapter.getObjectById('anything') !== null) { throw new Error('index must be empty'); }
 });
 
 test('LAYER demo file maps into adapter views', async function () {
   const adapter = loadAdapter();
-  const layer = await adapter.loadLayerText(DEMO_LAYER);
-  const info = adapter.getLayerInfo();
-  if (!info || info.readOnly !== false || info.format_version !== 1) {
+  const info = await adapter.loadLayerText(DEMO_LAYER);
+  if (!info || info.readOnly !== false || info.format_version !== 1 || !info.uid) {
     throw new Error('info: ' + JSON.stringify(info));
   }
+  const entries = adapter.getLayers();
+  if (entries.length !== 1) { throw new Error('entries: ' + entries.length); }
+  const entry = entries[0];
+  if (entry.uid !== info.uid) { throw new Error('entry uid mismatch'); }
+
+  // Real counts per group.
+  const c = entry.counts;
+  if (c.actor !== 4 || c.event !== 1 || c.place !== 2 || c.object !== 1 || c.edges !== 4) {
+    throw new Error('counts: ' + JSON.stringify(c));
+  }
+
+  // Metadata is preserved; missing fields are not invented.
+  const meta = entry.meta;
+  if (meta.title !== 'Демо-слой LAYER') { throw new Error('meta.title: ' + meta.title); }
+  if (meta.id !== '01900000-0000-7000-8000-000000000001') { throw new Error('meta.id'); }
+  if (meta.format_version !== 1 || meta.version !== 1) { throw new Error('meta version fields'); }
+  if (meta.updated_at !== '2026-12-28T10:00:00Z') { throw new Error('meta.updated_at'); }
+  if (meta.calendar_default !== 'G') { throw new Error('meta.calendar_default'); }
+  if (meta.author !== undefined || meta.license !== undefined || meta.citation !== undefined) {
+    throw new Error('missing meta fields must stay absent: ' + JSON.stringify(meta));
+  }
+
   const graph = adapter.getGraphData();
   const people = graph.people;
   if (people.length !== 4) { throw new Error('people: ' + people.length); }
@@ -50,6 +70,8 @@ test('LAYER demo file maps into adapter views', async function () {
   if (people[0].status !== 'hypothesis' || !people[0].note) {
     throw new Error('claim_meta не переданы: ' + JSON.stringify(people[0]));
   }
+  if (!people.every(p => p.layerId === entry.uid)) { throw new Error('people layerId'); }
+
   const edges = graph.edges;
   if (edges.length !== 4) { throw new Error('edges: ' + edges.length); }
   const atEdges = edges.filter(e => e.type === 'at');
@@ -59,6 +81,7 @@ test('LAYER demo file maps into adapter views', async function () {
   if (!edges.every(e => e.directed === undefined || e.directed === true)) {
     throw new Error('directed не сохранён: ' + JSON.stringify(edges));
   }
+
   const map = adapter.getMapData();
   if (map.locations.length !== 2) { throw new Error('locations: ' + map.locations.length); }
   if (map.geoEvents.length !== 1) { throw new Error('geoEvents: ' + map.geoEvents.length); }
@@ -66,10 +89,17 @@ test('LAYER demo file maps into adapter views', async function () {
   if (!ev || ev.locId !== '01900000-0000-7000-8000-0000000000d1') {
     throw new Error('geoEvent locId: ' + (ev && ev.locId));
   }
+  if (!map.locations.every(l => l.layerId === entry.uid)) { throw new Error('locations layerId'); }
+
   const objectId = '01900000-0000-7000-8000-0000000000e1';
   const obj = adapter.getObjectById(objectId);
   if (!obj || obj.kind !== 'object') { throw new Error('object not indexed: ' + JSON.stringify(obj)); }
   if (adapter.getObjectKind(objectId) !== 'object') { throw new Error('getObjectKind'); }
+  const objs = adapter.getLayerObjects();
+  if (objs.length !== 1 || objs[0].id !== objectId || objs[0].layerId !== entry.uid) {
+    throw new Error('getLayerObjects: ' + JSON.stringify(objs));
+  }
+
   // Event with at-edge binding must expose the place.
   const event = graph.familyEvents.find(e => e.id === '01900000-0000-7000-8000-0000000000c1');
   if (!event || event.locId !== '01900000-0000-7000-8000-0000000000d1') {
@@ -78,20 +108,117 @@ test('LAYER demo file maps into adapter views', async function () {
   if (event.lane !== byName['Иван Петрович'].lane) {
     throw new Error('event lane должен совпадать с линией жизни субъекта: ' + event.lane + ' vs ' + byName['Иван Петрович'].lane);
   }
+  if (event.kind !== 'event') { throw new Error('event kind: ' + event.kind); }
+});
+
+test('second layer is independent and lanes stay unique', async function () {
+  const adapter = loadAdapter();
+  const info1 = await adapter.loadLayerText(DEMO_LAYER);
+  // Clone with a different id/title to keep node ids unique across entries.
+  const layer2 = JSON.parse(DEMO_LAYER);
+  layer2.id = '01900000-0000-7000-8000-000000000002';
+  layer2.title = 'Второй слой';
+  const idMap = {};
+  layer2.nodes = layer2.nodes.map((n, i) => {
+    const newId = n.id.slice(0, -1) + String(i + 2);
+    idMap[n.id] = newId;
+    return Object.assign({}, n, { id: newId });
+  });
+  layer2.edges = layer2.edges.map((e, i) => ({
+    id: e.id.slice(0, -1) + String(i + 5),
+    type: e.type,
+    from: idMap[e.from],
+    to: idMap[e.to],
+    directed: e.directed,
+    role: e.role
+  }));
+  const info2 = await adapter.loadLayerText(JSON.stringify(layer2));
+  if (info1.uid === info2.uid) { throw new Error('uids must differ'); }
+
+  const entries = adapter.getLayers();
+  if (entries.length !== 2) { throw new Error('entries: ' + entries.length); }
+  if (adapter.getLayerEntry(info1.uid) === null || adapter.getLayerEntry(info2.uid) === null) {
+    throw new Error('getLayerEntry');
+  }
+
+  const graph = adapter.getGraphData();
+  if (graph.people.length !== 8) { throw new Error('people: ' + graph.people.length); }
+  const lanes = graph.people.map(p => p.lane);
+  if (new Set(lanes).size !== lanes.length) { throw new Error('lanes must be unique across entries: ' + JSON.stringify(lanes)); }
+  if (graph.edges.length !== 8) { throw new Error('edges: ' + graph.edges.length); }
+
+  const map = adapter.getMapData();
+  if (map.locations.length !== 4) { throw new Error('locations: ' + map.locations.length); }
+  if (map.geoEvents.length !== 2) { throw new Error('geoEvents: ' + map.geoEvents.length); }
+
+  const objs = adapter.getLayerObjects();
+  if (objs.length !== 2) { throw new Error('objects: ' + objs.length); }
+  if (!objs.every(o => o.layerId)) { throw new Error('objects layerId'); }
+
+  // Meta of the second entry.
+  const meta2 = adapter.getLayerEntry(info2.uid).meta;
+  if (meta2.title !== 'Второй слой') { throw new Error('meta2.title'); }
+  if (adapter.getLayerInfo().uid !== info2.uid) { throw new Error('getLayerInfo must point to the last entry'); }
+});
+
+test('hiding a layer removes content from views but keeps the entry', async function () {
+  const adapter = loadAdapter();
+  const info = await adapter.loadLayerText(DEMO_LAYER);
+  const uid = info.uid;
+
+  adapter.setLayerVisible(uid, false);
+  const entry = adapter.getLayerEntry(uid);
+  if (entry.visible !== false) { throw new Error('entry.visible'); }
+  if (adapter.getLayers().length !== 1) { throw new Error('entry must stay in the tree'); }
+  if (adapter.getGraphData().people.length !== 0) { throw new Error('hidden people must be excluded'); }
+  if (adapter.getGraphData().edges.length !== 0) { throw new Error('hidden edges must be excluded'); }
+  if (adapter.getMapData().locations.length !== 0) { throw new Error('hidden locations must be excluded'); }
+  if (adapter.getLayerObjects().length !== 0) { throw new Error('hidden objects must be excluded'); }
+  // Data itself is not deleted.
+  if (adapter.getObjectById('01900000-0000-7000-8000-0000000000b1') === null) {
+    throw new Error('hidden layer data must stay resolvable by id');
+  }
+
+  adapter.setLayerVisible(uid, true);
+  if (adapter.getGraphData().people.length !== 4) { throw new Error('people must return after show'); }
+  if (adapter.getMapData().locations.length !== 2) { throw new Error('locations must return after show'); }
+});
+
+test('invalid JSON does not corrupt loaded entries', async function () {
+  const adapter = loadAdapter();
+  await adapter.loadLayerText(DEMO_LAYER);
+  let err = null;
+  try { await adapter.loadLayerText('{ not json'); } catch (e) { err = e; }
+  if (!err) { throw new Error('ожидался отклонённый промис'); }
+  if (adapter.getLayers().length !== 1) { throw new Error('entries must stay intact'); }
+  if (adapter.getGraphData().people.length !== 4) { throw new Error('data must stay intact'); }
+});
+
+test('invalid structure is rejected without touching entries', async function () {
+  const adapter = loadAdapter();
+  await adapter.loadLayerText(DEMO_LAYER);
+  const broken = JSON.parse(DEMO_LAYER);
+  broken.edges[0].to = '01900000-0000-7000-8000-000000009999'; // dangling reference
+  let err = null;
+  try { await adapter.loadLayerText(JSON.stringify(broken)); } catch (e) { err = e; }
+  if (!err) { throw new Error('ожидался отклонённый промис'); }
+  if (adapter.getLayers().length !== 1) { throw new Error('entries must stay intact'); }
+  if (adapter.getLayerInfo().uid !== 'layer:1') { throw new Error('last entry must stay intact'); }
 });
 
 test('future format_version is read-only', async function () {
   const adapter = loadAdapter();
   const layer = JSON.parse(DEMO_LAYER);
   layer.format_version = 2;
-  await adapter.loadLayerText(JSON.stringify(layer));
-  const info = adapter.getLayerInfo();
+  const info = await adapter.loadLayerText(JSON.stringify(layer));
   if (!info || info.readOnly !== true) { throw new Error('info: ' + JSON.stringify(info)); }
 });
 
-test('invalid JSON is rejected', async function () {
+test('title falls back to layer id', async function () {
   const adapter = loadAdapter();
-  let err = null;
-  try { await adapter.loadLayerText('{ not json'); } catch (e) { err = e; }
-  if (!err) { throw new Error('ожидался отклонённый промис'); }
+  const layer = JSON.parse(DEMO_LAYER);
+  delete layer.title;
+  const info = await adapter.loadLayerText(JSON.stringify(layer));
+  const meta = adapter.getLayerEntry(info.uid).meta;
+  if (meta.title !== layer.id) { throw new Error('meta.title fallback: ' + meta.title); }
 });

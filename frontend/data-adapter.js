@@ -2,93 +2,38 @@
  * HDM data boundary (P0).
  *
  * Public adapter contract (UI must use only this):
- * - loadDemo(cfg) -> void                      // demo-only bootstrap; HDM adapter would load/fetch differently
- * - getGraphData() -> { people, familyEvents, historicalEvents }
+ * - getLayers() -> LayerEntry[]                // loaded LAYER JSON entries (tree source of truth)
+ * - getLayerEntry(uid) -> LayerEntry | null
+ * - loadLayerText(text) -> Promise<LayerInfo>   // validate + add a new independent entry
+ * - loadLayerFile(file) -> Promise<LayerEntry>
+ * - setLayerVisible(uid, visible) -> void      // hides content from views, keeps data
+ * - getGraphData() -> { people, familyEvents, historicalEvents, edges } // views over VISIBLE layers
  * - getMapData()   -> { locations, geoEvents }
+ * - getLayerObjects() -> object nodes of visible layers
  * - getObjectById(id) -> canonical object | null
  * - getObjectKind(id) -> string | null
  * - toGeoEventView(event) -> derived geo-event view | null (canonical event id preserved)
  * - rebuildIndex() -> void
  *
  * Notes:
- * - getGraphData()/getMapData() return views over the SAME canonical object set (shared IDs).
- * - geoEvents is a derived view (family events with locId) and keeps canonical event id.
+ * - Each LAYER entry owns its stores (people/events/locations) and raw layer; nothing mixes between entries.
+ * - getGraphData()/getMapData() aggregate only visible entries; item.layerId identifies the owning entry.
+ * - geoEvents is a derived view (event nodes with locId) and keeps canonical event id.
  * - Demo adapter can be replaced by an HDM adapter implementing the same contract.
  */
 (function (global) {
   'use strict';
 
-  // Canonical stores (single source of truth).
-  const Stores = {
-    family: { people: [], events: [] },
-    world: { historicalEvents: [] },
-    geo: { locations: [] },
-    layerEdges: []
-  };
-
-  function loadFamilyData(cfg) {
-    Stores.family.people = [
-      { id: 0, type: 'person', name: 'Иван Петрович', birth: 1920, death: 1990, lane: 0, color: cfg.colors[0], lat: 55.7558, lng: 37.6173 },
-      { id: 1, type: 'person', name: 'Мария Ивановна', birth: 1925, death: 1995, lane: 1, color: cfg.colors[0], lat: 55.7580, lng: 37.6200 },
-      { id: 2, type: 'person', name: 'Сергей Иванович', birth: 1945, death: null, lane: 2, color: cfg.colors[5], lat: 59.9343, lng: 30.3351 },
-      { id: 3, type: 'person', name: 'Петр Иванович', birth: 1950, death: 2020, lane: 3, color: cfg.colors[1], lat: 56.8389, lng: 60.6057 },
-      { id: 4, type: 'person', name: 'Анна Сергеевна', birth: 1955, death: null, lane: 4, color: cfg.colors[2], lat: 56.8400, lng: 60.6100 },
-      { id: 5, type: 'person', name: 'Ольга Ивановна', birth: 1960, death: 2010, lane: 5, color: cfg.colors[4], lat: 55.0084, lng: 82.9357 },
-      { id: 6, type: 'person', name: 'Алексей Петрович', birth: 1985, death: null, lane: 6, color: cfg.colors[3], lat: 45.0355, lng: 38.9753 },
-      { id: 7, type: 'person', name: 'Екатерина П.', birth: 1990, death: null, lane: 7, color: cfg.colors[6], lat: 45.0400, lng: 38.9800 }
-    ];
-    Stores.family.events = Stores.family.people.map(p => ({
-      id: 'life:' + p.id,
-      type: 'life', personId: p.id, start: p.birth, end: p.death || cfg.endYear, lane: p.lane, hasDeath: !!p.death
-    }));
-    Stores.family.events.push(
-      { id: 'birth:2', type: 'birth', childId: 2, parentIds: [0, 1], year: 1945, childLane: 2, parentLanes: [0, 1] },
-      { id: 'birth:3', type: 'birth', childId: 3, parentIds: [0, 1], year: 1950, childLane: 3, parentLanes: [0, 1] },
-      { id: 'birth:6', type: 'birth', childId: 6, parentIds: [3, 4], year: 1985, childLane: 6, parentLanes: [3, 4] },
-      { id: 'birth:7', type: 'birth', childId: 7, parentIds: [3, 4], year: 1990, childLane: 7, parentLanes: [3, 4] },
-      { id: 'marriage:0-1', type: 'marriage', ids: [0, 1], year: 1943, lanes: [0, 1] },
-      { id: 'marriage:3-4', type: 'marriage', ids: [3, 4], year: 1982, lanes: [3, 4] },
-      { id: 'event:0:1941', type: 'event', personId: 0, year: 1941, label: 'Уход на фронт', lane: 0, desc: 'Призван в армию', locId: 'loc1' },
-      { id: 'event:3:1975', type: 'event', personId: 3, year: 1975, label: 'Переезд в Екатеринбург', lane: 3, desc: 'Смена места жительства', locId: 'loc3' },
-      { id: 'event:4:2015', type: 'event', personId: 4, year: 2015, label: 'Выход на пенсию', lane: 4, desc: 'Оформление пенсии', locId: 'loc3' },
-      { id: 'event:2:1970', type: 'event', personId: 2, year: 1970, label: 'Свадьба в СПб', lane: 2, desc: 'Регистрация брака', locId: 'loc2' }
-    );
-  }
-
-  function loadWorldData() {
-    Stores.world.historicalEvents = [
-      { id: 'hist:ww2', type: 'war', start: 1941, end: 1945, label: 'Великая Отечественная война', desc: '1941–1945 гг.' },
-      { id: 'hist:census1959', type: 'census', start: 1959, end: 1959, label: 'Перепись населения 1959', desc: 'Первая послевоенная перепись' },
-      { id: 'hist:era1990s', type: 'era', start: 1991, end: 2000, label: 'Эпоха перемен', desc: 'Распад СССР, реформы 90-х' }
-    ];
-  }
-
-  function loadGeoData() {
-    Stores.geo.locations = [
-      { id: 'loc1', name: 'Москва', lat: 55.7558, lng: 37.6173, type: 'city' },
-      { id: 'loc2', name: 'Санкт-Петербург', lat: 59.9343, lng: 30.3351, type: 'city' },
-      { id: 'loc3', name: 'Екатеринбург', lat: 56.8389, lng: 60.6057, type: 'city' },
-      { id: 'loc4', name: 'Новосибирск', lat: 55.0084, lng: 82.9357, type: 'city' },
-      { id: 'loc5', name: 'Краснодар', lat: 45.0355, lng: 38.9753, type: 'city' }
-    ];
-  }
-
-  function indexById() {
-    const map = new Map();
-    Stores.family.people.forEach(p => map.set(String(p.id), { kind: 'person', object: p }));
-    Stores.family.events.forEach(e => { if (e.id) map.set(String(e.id), { kind: e.type, object: e }); });
-    Stores.world.historicalEvents.forEach(h => map.set(String(h.id), { kind: 'historical', object: h }));
-    Stores.geo.locations.forEach(l => map.set(String(l.id), { kind: 'geo', object: l }));
-    return map;
-  }
-
+  // Loaded layer entries (single source of truth). Each entry:
+  // { uid, layer, meta, counts, stores, visible, collapsed }
+  const layerEntries = [];
   let _idIndex = new Map();
+  let _laneCounter = 0;   // lanes are unique across all entries
+  let _uidCounter = 0;
 
   // ---------- LAYER v1 source ----------
 
   const LAYER_SUPPORTED_VERSION = 1;
-  let _layerNodes = null;
-  let _layerInfo = null;
 
   function validateLayerStructure(layer) {
     if (!layer || typeof layer !== 'object') { throw new Error('LAYER: ожидается объект'); }
@@ -124,12 +69,6 @@
         layer = JSON.parse(text);
       } catch (err) {
         reject(new Error('Некорректный JSON: ' + err.message));
-        return;
-      }
-      try {
-        validateLayerStructure(layer);
-      } catch (err) {
-        reject(err);
         return;
       }
       resolve(layer);
@@ -210,18 +149,17 @@
     return layer.edges.filter(function (e) { return e.type === 'at' && e.from === eventId; }).map(function (e) { return e.role; });
   }
 
-  function buildLayerStores(layer, cfg) {
+  function buildLayerStores(layer, cfg, laneState, ownerId) {
     const people = [];
     const familyEvents = [];
     const locations = [];
-    let lane = 0;
     const actorLaneById = {};
 
     for (const n of layer.nodes) {
       if (n.kind === 'place') {
         const g = pointGeomOf(n);
         if (g) {
-          locations.push({ id: n.id, name: n.label, lat: g.lat, lng: g.lng, type: n.subtype || 'city' });
+          locations.push({ id: n.id, layerId: ownerId, name: n.label, lat: g.lat, lng: g.lng, type: n.subtype || 'city' });
         }
       }
     }
@@ -231,8 +169,10 @@
       const span = whensSpan(n.whens);
       const birth = span ? span.start : null;
       const death = span && span.end != null ? span.end : null;
+      const lane = laneState.next++;
       const p = {
         id: n.id,
+        layerId: ownerId,
         type: 'person',
         name: n.label,
         birth: birth,
@@ -251,6 +191,8 @@
       if (birth != null) {
         familyEvents.push({
           id: 'life:' + n.id,
+          layerId: ownerId,
+          kind: 'life',
           type: 'life',
           personId: n.id,
           start: birth,
@@ -258,7 +200,6 @@
           lane: lane
         });
       }
-      lane++;
     }
 
     for (const n of layer.nodes) {
@@ -266,13 +207,15 @@
       const span = whensSpan(n.whens);
       const ev = {
         id: n.id,
+        layerId: ownerId,
+        kind: 'event',
         type: n.subtype || 'event',
         year: span ? span.start : null,
         start: span ? span.start : null,
         end: span ? span.end : null,
         label: n.label,
         desc: n.note || '',
-        lane: lane,
+        lane: -1,
         locId: undefined
       };
       if (n.claim_meta) {
@@ -287,7 +230,7 @@
       if (ev.personId != null && Object.prototype.hasOwnProperty.call(actorLaneById, ev.personId)) {
         ev.lane = actorLaneById[ev.personId];
       } else {
-        lane++;
+        ev.lane = laneState.next++;
       }
       if (n.id) {
         ev.edgeWhens = layer.edges.filter(function (e) { return e.to === n.id && e.when; }).map(function (e) { return e.when; });
@@ -319,40 +262,84 @@
 
   function indexByIdAll() {
     const map = new Map();
-    Stores.family.people.forEach(function (p) { if (!map.has(String(p.id))) { map.set(String(p.id), { kind: 'person', object: p }); } });
-    Stores.family.events.forEach(function (e) { if (e.id && !map.has(String(e.id))) { map.set(String(e.id), { kind: e.type, object: e }); } });
-    Stores.world.historicalEvents.forEach(function (h) { if (!map.has(String(h.id))) { map.set(String(h.id), { kind: 'historical', object: h }); } });
-    Stores.geo.locations.forEach(function (l) { if (!map.has(String(l.id))) { map.set(String(l.id), { kind: 'geo', object: l }); } });
-    if (_layerNodes) {
-      for (const n of _layerNodes) {
+    for (const entry of layerEntries) {
+      entry.stores.family.people.forEach(function (p) { if (!map.has(String(p.id))) { map.set(String(p.id), { kind: 'person', object: p }); } });
+      entry.stores.family.events.forEach(function (e) { if (e.id && !map.has(String(e.id))) { map.set(String(e.id), { kind: e.kind, object: e }); } });
+      entry.stores.world.historicalEvents.forEach(function (h) { if (!map.has(String(h.id))) { map.set(String(h.id), { kind: 'historical', object: h }); } });
+      entry.stores.geo.locations.forEach(function (l) { if (!map.has(String(l.id))) { map.set(String(l.id), { kind: 'geo', object: l }); } });
+      for (const n of entry.layer.nodes) {
         if (!map.has(String(n.id))) { map.set(String(n.id), { kind: n.kind, object: n }); }
       }
     }
     return map;
   }
 
-  function installLayer(layer) {
+  function countKinds(layer) {
+    const counts = { actor: 0, event: 0, place: 0, object: 0, edges: layer.edges.length };
+    for (const n of layer.nodes) {
+      if (n.kind === 'actor' || n.kind === 'event' || n.kind === 'place' || n.kind === 'object') { counts[n.kind]++; }
+    }
+    return counts;
+  }
+
+  function metaOf(layer) {
+    // Only fields present in the layer; never invent missing values.
+    const meta = {
+      title: typeof layer.title === 'string' && layer.title !== '' ? layer.title : layer.id,
+      id: layer.id,
+      format_version: layer.format_version,
+      version: layer.version,
+      updated_at: layer.updated_at
+    };
+    if (layer.calendar_default != null) { meta.calendar_default = layer.calendar_default; }
+    if (Array.isArray(layer.author) && layer.author.length) { meta.author = layer.author; }
+    if (layer.license != null) { meta.license = layer.license; }
+    if (layer.citation != null) { meta.citation = layer.citation; }
+    return meta;
+  }
+
+  function createLayerEntry(layer) {
     const cfg = (typeof CFG !== 'undefined' && CFG) ? CFG : { startYear: 1900, endYear: 2030, colors: ['#6aa9ff', '#4cd495', '#e8b86d', '#f07b82', '#c792ea', '#7ec8ff', '#f78fb3', '#56d564'] };
-    const stores = buildLayerStores(layer, cfg);
-    Stores.family = stores.family;
-    Stores.world = stores.world;
-    Stores.geo = stores.geo;
-    _layerNodes = layer.nodes;
-    Stores.layerEdges = layer.edges || [];
-    _layerInfo = { format_version: layer.format_version, title: layer.title || '' };
-    _idIndex = indexByIdAll();
+    const uid = 'layer:' + (++_uidCounter);
+    const laneState = { next: _laneCounter };
+    const stores = buildLayerStores(layer, cfg, laneState, uid);
+    _laneCounter = laneState.next;
+    return {
+      uid: uid,
+      layer: layer,
+      meta: metaOf(layer),
+      counts: countKinds(layer),
+      stores: stores,
+      visible: true,
+      collapsed: false
+    };
+  }
+
+  function visibleEntries() {
+    return layerEntries.filter(function (e) { return e.visible; });
+  }
+
+  function entryInfo(entry) {
+    return {
+      uid: entry.uid,
+      title: entry.meta.title,
+      format_version: entry.meta.format_version,
+      readOnly: entry.meta.format_version > LAYER_SUPPORTED_VERSION
+    };
   }
 
   const HDMDataAdapter = {
-    name: 'demo',
-    loadDemo(cfg) {
-      loadFamilyData(cfg);
-      loadWorldData();
-      loadGeoData();
-      _layerNodes = null;
-      _layerInfo = null;
-      Stores.layerEdges = [];
-      _idIndex = indexById();
+    name: 'hdm',
+    getLayers() {
+      return layerEntries.slice();
+    },
+    getLayerEntry(uid) {
+      return layerEntries.find(function (e) { return e.uid === uid; }) || null;
+    },
+    setLayerVisible(uid, visible) {
+      const entry = this.getLayerEntry(uid);
+      if (!entry) { return; }
+      entry.visible = !!visible;
     },
     getObjectById(id) {
       if (id == null) return null;
@@ -364,22 +351,35 @@
       return hit ? hit.kind : null;
     },
     getLayerObjects() {
-      if (!_layerNodes) { return []; }
-      return _layerNodes.filter(function (n) { return n.kind === 'object'; });
+      const out = [];
+      for (const entry of visibleEntries()) {
+        for (const n of entry.layer.nodes) {
+          if (n.kind === 'object') { out.push(Object.assign({}, n, { layerId: entry.uid })); }
+        }
+      }
+      return out;
     },
     getGraphData() {
-      return {
-        people: Stores.family.people,
-        familyEvents: Stores.family.events,
-        historicalEvents: Stores.world.historicalEvents,
-        edges: Stores.layerEdges
-      };
+      const people = [];
+      const familyEvents = [];
+      const historicalEvents = [];
+      const edges = [];
+      for (const entry of visibleEntries()) {
+        people.push(...entry.stores.family.people);
+        familyEvents.push(...entry.stores.family.events);
+        historicalEvents.push(...entry.stores.world.historicalEvents);
+        edges.push(...entry.layer.edges);
+      }
+      return { people: people, familyEvents: familyEvents, historicalEvents: historicalEvents, edges: edges };
     },
     getMapData() {
-      return {
-        locations: Stores.geo.locations,
-        geoEvents: Stores.family.events.filter(e => e.type === 'event' && e.locId)
-      };
+      const locations = [];
+      const geoEvents = [];
+      for (const entry of visibleEntries()) {
+        locations.push(...entry.stores.geo.locations);
+        geoEvents.push(...entry.stores.family.events.filter(e => e.kind === 'event' && e.locId));
+      }
+      return { locations: locations, geoEvents: geoEvents };
     },
     // Builds a derived geo view for a canonical event (keeps canonical event id).
     toGeoEventView(e) {
@@ -392,6 +392,7 @@
       return {
         type: 'geo', kind: 'event',
         id: e.id || ('event:' + e.personId + ':' + start + ':' + e.label),
+        layerId: e.layerId,
         personId: e.personId, year: e.year ?? start, startYear: start, endYear: end,
         label: e.label, desc: e.desc, locId: e.locId,
         lat: loc.lat, lng: loc.lng, locName: loc.name,
@@ -422,16 +423,16 @@
       });
     },
     setLayerData(layer) {
-      installLayer(layer);
-      return HDMDataAdapter.getLayerInfo();
+      // Validate first: a load error must not touch already loaded entries.
+      validateLayerStructure(layer);
+      const entry = createLayerEntry(layer);
+      layerEntries.push(entry);
+      _idIndex = indexByIdAll();
+      return entryInfo(entry);
     },
     getLayerInfo() {
-      if (!_layerNodes) { return null; }
-      return {
-        format_version: _layerInfo ? _layerInfo.format_version : undefined,
-        title: _layerInfo ? _layerInfo.title : '',
-        readOnly: !!_layerInfo && _layerInfo.format_version > LAYER_SUPPORTED_VERSION
-      };
+      if (!layerEntries.length) { return null; }
+      return entryInfo(layerEntries[layerEntries.length - 1]);
     }
   };
 

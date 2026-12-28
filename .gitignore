@@ -10,3 +10,6 @@ coverage.*
 # IDE
 .idea/
 .vscode/
+
+# Локальные агентские артефакты
+.zcode/
