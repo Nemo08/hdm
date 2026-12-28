@@ -616,20 +616,26 @@ function initApp() {
   globalCursor = document.getElementById('global-cursor');
   yearDisplay = document.getElementById('year-display');
 
-  // Load demo data through adapter (single source of truth). Swap adapter for HDM integration.
-  HDMDataAdapter.loadDemo(CFG);
-
-  createDataset('family', 'Семейное древо', '👨‍👩‍👧‍👦', '#6aa9ff', [
-    { id: 'people', type: 'person', label: 'Люди и линии жизни', color: '#6aa9ff' },
-    { id: 'events', type: 'event', label: 'Личные события', color: '#e8b86d' },
-    { id: 'connections', type: 'connection', label: 'Связи и рождения', color: '#4cd495' }
-  ], null);
-  createDataset('world', 'Мировые события', '🌍', '#f07b82', [
-    { id: 'history', type: 'historical', label: 'Войны и эпохи', color: '#f07b82' }
-  ], null);
-  createDataset('geo', 'География', '🗺️', '#4cd495', [
-    { id: 'locations', type: 'geo', label: 'Города и локации', color: '#4cd495' }
-  ], null);
+  function ensureDefaultDatasets() {
+    if (!state.datasets.family) {
+      createDataset('family', 'Семейное древо', '👨‍👩‍👧‍👦', '#6aa9ff', [
+        { id: 'people', type: 'person', label: 'Люди и линии жизни', color: '#6aa9ff' },
+        { id: 'events', type: 'event', label: 'Личные события', color: '#e8b86d' },
+        { id: 'connections', type: 'connection', label: 'Связи и рождения', color: '#4cd495' }
+      ], null);
+    }
+    if (!state.datasets.world) {
+      createDataset('world', 'Мировые события', '🌍', '#f07b82', [
+        { id: 'history', type: 'historical', label: 'Войны и эпохи', color: '#f07b82' }
+      ], null);
+    }
+    if (!state.datasets.geo) {
+      createDataset('geo', 'География', '🗺️', '#4cd495', [
+        { id: 'locations', type: 'geo', label: 'Города и локации', color: '#4cd495' }
+      ], null);
+    }
+  }
+  window.ensureDefaultDatasets = ensureDefaultDatasets;
 
   // Panel toggles
   const layersSidebar = document.getElementById('layers-sidebar');
@@ -700,6 +706,7 @@ function initApp() {
         if (loadStatus) { loadStatus.textContent = 'Загрузка...'; loadStatus.className = 'load-status'; }
         const text = await file.text();
         const info = await HDMDataAdapter.loadLayerText(text);
+        ensureDefaultDatasets();
         rebuildSearchIndex();
         renderAll();
         if (loadStatus) {
