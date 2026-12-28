@@ -209,6 +209,7 @@ function showSearchResults(results) {
       const rid = r.id != null ? r.id : (r.personId != null ? r.personId : (r.label || r.name || ''));
       return '<div class="search-result-item" role="option" tabindex="0"'
         + ' data-type="' + r.type + '" data-id="' + rid + '"'
+        + ' data-layer-id="' + (r.layerId != null ? r.layerId : '') + '"'
         + ' data-year="' + (r.year || '') + '" data-label="' + (r.label || r.name || '') + '">'
         + '<div class="search-result-title">' + r.title
         + '<span class="search-result-tag">' + r.type + '</span></div>'
@@ -216,7 +217,7 @@ function showSearchResults(results) {
     }).join('');
     box.querySelectorAll('.search-result-item').forEach(el => {
       const activate = () => {
-        navigateToItem(el.dataset.type, el.dataset.id, el.dataset.year ? Number(el.dataset.year) : null, el.dataset.label);
+        navigateToItem(el.dataset.type, el.dataset.id, el.dataset.year ? Number(el.dataset.year) : null, el.dataset.label, el.dataset.layerId || null);
         box.classList.remove('visible');
         document.getElementById('global-search').value = '';
       };
@@ -247,37 +248,38 @@ function zoomAroundCursor(factor) {
   renderAll();
 }
 
-function navigateToItem(type, id, year, label) {
+function navigateToItem(type, id, year, label, layerId) {
   if (type === 'person') {
-    const p = HDMDataAdapter.getObjectById(id);
+    const p = HDMDataAdapter.getObjectById(id, layerId);
     if (p) {
       if (state.view !== 'graph') setView('graph');
       if (p.birth != null) centerOnYear(p.birth);
       renderAll();
-      selectObject('person', p.id, { type: 'person', id: p.id });
+      selectObject('person', p.id, p.layerId, { type: 'person', id: p.id, layerId: p.layerId });
     }
   } else if (type === 'event') {
-    const byId = HDMDataAdapter.getObjectById(id);
+    const byId = HDMDataAdapter.getObjectById(id, layerId);
     const e = (byId && byId.kind === 'event' ? byId : null) || HDMDataAdapter.getGraphData().familyEvents.find(ev =>
       ev.kind === 'event' && (String(ev.personId) === String(id) || ev.label === label) && (!year || ev.year === year)
+      && (layerId == null || ev.layerId === layerId)
     );
     if (e) {
       if (state.view !== 'graph') setView('graph');
       if (e.year != null) centerOnYear(e.year);
       renderAll();
-      selectObject('event', e.id, { type: 'event', id: e.id, personId: e.personId, year: e.year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId });
+      selectObject('event', e.id, e.layerId, { type: 'event', id: e.id, layerId: e.layerId, personId: e.personId, year: e.year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId });
     }
   } else if (type === 'historical') {
-    const h = HDMDataAdapter.getObjectById(id);
+    const h = HDMDataAdapter.getObjectById(id, layerId);
     if (h) {
       if (state.view !== 'graph') setView('graph');
       if (h.start != null) centerOnYear(h.start);
       renderAll();
-      selectObject('historical', h.id, Object.assign({}, h, { type: 'historical', hType: h.hType || h.type }));
+      selectObject('historical', h.id, layerId, Object.assign({}, h, { type: 'historical', hType: h.hType || h.type }));
     }
   } else if (type === 'geo') {
     // Canonical event id or legacy geo-event key
-    const eventById = (!String(id).startsWith('loc')) ? HDMDataAdapter.getObjectById(id) : null;
+    const eventById = (!String(id).startsWith('loc')) ? HDMDataAdapter.getObjectById(id, layerId) : null;
     if (String(id).startsWith('geo-event:') || (eventById && eventById.kind === 'event')) {
       let ev = null;
       if (String(id).startsWith('geo-event:')) {
@@ -289,16 +291,16 @@ function navigateToItem(type, id, year, label) {
       } else {
         ev = eventById;
       }
-      const loc = ev ? HDMDataAdapter.getObjectById(ev.locId) : null;
+      const loc = ev ? HDMDataAdapter.getObjectById(ev.locId, ev.layerId) : null;
       if (ev && loc) {
         if (state.view !== 'map') setView('map');
         if (!map) { try { initMap(); } catch (e) {} }
         const yearVal = ev.year ?? ev.startYear ?? ev.start ?? null;
         if (yearVal != null) centerOnYear(yearVal);
         if (map && loc.lat != null && loc.lng != null) map.setView([loc.lat, loc.lng], 11);
-        const person = HDMDataAdapter.getObjectById(ev.personId);
-        selectObject('geo', ev.id, {
-          type: 'geo', kind: 'event', id: ev.id || String(id),
+        const person = HDMDataAdapter.getObjectById(ev.personId, ev.layerId);
+        selectObject('geo', ev.id, ev.layerId, {
+          type: 'geo', kind: 'event', id: ev.id || String(id), layerId: ev.layerId,
           personId: ev.personId, year: ev.year, startYear: ev.startYear ?? ev.start ?? ev.year, endYear: ev.endYear ?? ev.end ?? ev.year,
           label: ev.label, desc: ev.desc, locId: ev.locId, lat: loc.lat, lng: loc.lng, locName: loc.name,
           personName: person ? person.name : ''
@@ -307,7 +309,8 @@ function navigateToItem(type, id, year, label) {
       }
       return;
     }
-    const loc = HDMDataAdapter.getObjectById(id) || HDMDataAdapter.getMapData().locations.find(l => String(l.id) === String(id) || l.name === id || l.name === label);
+    const loc = HDMDataAdapter.getObjectById(id, layerId) || HDMDataAdapter.getMapData().locations.find(l =>
+      (layerId == null || l.layerId === layerId) && (String(l.id) === String(id) || l.name === id || l.name === label));
     if (loc) {
       if (state.view !== 'map') setView('map');
       if (!map) { try { initMap(); } catch (e) {} }
@@ -316,10 +319,10 @@ function navigateToItem(type, id, year, label) {
       renderAll();
     }
   } else if (type === 'object') {
-    const obj = HDMDataAdapter.getObjectById(id);
+    const obj = HDMDataAdapter.getObjectById(id, layerId);
     if (obj) {
       if (state.view !== 'graph') setView('graph');
-      selectObject('object', obj.id, { type: 'object', id: obj.id, label: obj.label || obj.name });
+      selectObject('object', obj.id, obj.layerId, { type: 'object', id: obj.id, layerId: obj.layerId, label: obj.label || obj.name });
       renderAll();
     }
   }
@@ -361,7 +364,7 @@ function initMap() {
   }).addTo(map);
   L.control.zoom({ position: 'topright' }).addTo(map);
   geoLayer = L.layerGroup().addTo(map);
-  map.on('click', () => selectObject(null, null, null));
+  map.on('click', () => selectObject(null, null, null, null));
   renderGeoMarkers();
 }
 
@@ -392,7 +395,7 @@ function renderGeoMarkers() {
   locations.forEach(loc => {
     if (loc.lat == null || loc.lng == null) return;
     if (!isLayerVisible(loc.layerId, 'geo')) return;
-    const isSel = state.selectedItem && state.selectedItem.type === 'geo' && state.selectedItem.kind !== 'event' && state.selectedItem.id === loc.id;
+    const isSel = state.selectedItem && state.selectedItem.type === 'geo' && state.selectedItem.kind !== 'event' && state.selectedItem.id === loc.id && state.selectedItem.layerId === loc.layerId;
     const active = activeLocIds.has(loc.id);
     if (!active && !isSel) return;
     const marker = L.circleMarker([loc.lat, loc.lng], {
@@ -405,7 +408,7 @@ function renderGeoMarkers() {
     marker.bindTooltip(loc.name, { direction: 'right', offset: [10, 0], opacity: 0.9 });
     marker.on('click', (e) => {
       L.DomEvent.stopPropagation(e);
-      selectObject('geo', loc.id, Object.assign({}, loc, { type: 'geo', kind: 'location', domainType: loc.type }));
+      selectObject('geo', loc.id, loc.layerId, Object.assign({}, loc, { type: 'geo', kind: 'location', domainType: loc.type }));
       renderGeoMarkers();
     });
     marker.addTo(geoLayer);
@@ -414,7 +417,7 @@ function renderGeoMarkers() {
   geoEvents.forEach(ev => {
     if (ev.lat == null || ev.lng == null) return;
     if (!isLayerVisible(ev.layerId, 'event')) return;
-    const isSel = state.selectedItem && state.selectedItem.type === 'geo' && state.selectedItem.kind === 'event' && state.selectedItem.id === ev.id;
+    const isSel = state.selectedItem && state.selectedItem.type === 'geo' && state.selectedItem.kind === 'event' && state.selectedItem.id === ev.id && state.selectedItem.layerId === ev.layerId;
     const start = ev.startYear ?? ev.year;
     const end = ev.endYear ?? ev.year;
     const nearCurrent = start === end ? Math.abs(start - currentYear) <= 0.5 : (currentYear >= start && currentYear <= end);
@@ -429,7 +432,7 @@ function renderGeoMarkers() {
     marker.bindTooltip(when + ' · ' + ev.label, { direction: 'top', offset: [0, -8], opacity: 0.95 });
     marker.on('click', (e) => {
       L.DomEvent.stopPropagation(e);
-      selectObject('geo', ev.id, ev);
+      selectObject('geo', ev.id, ev.layerId, ev);
       renderGeoMarkers();
     });
     marker.addTo(geoLayer);
@@ -674,23 +677,23 @@ function hitTestGraph(mx, my) {
   return null;
 }
 
-function resolveSelectedObject(type, id, fallback) {
+function resolveSelectedObject(type, id, layerId, fallback) {
   // For derived view objects (e.g. geo-event with map-specific fields), prefer fallback.
   if (fallback && fallback.kind === 'event' && fallback.type === 'geo') return fallback;
 
-  const byId = HDMDataAdapter.getObjectById(id);
+  const byId = HDMDataAdapter.getObjectById(id, layerId);
   if (byId) {
     // Return canonical object with UI type hint.
     if (type === 'historical') return Object.assign({}, byId, { type: 'historical', hType: byId.hType || byId.type });
     if (type === 'geo') return Object.assign({}, byId, { type: 'geo', kind: byId.kind || 'location', domainType: byId.domainType || byId.type });
-    if (type === 'person') return { type: 'person', id: byId.id };
+    if (type === 'person') return Object.assign({}, byId, { type: 'person' });
     return Object.assign({}, byId, { type: type || byId.type });
   }
   return fallback || null;
 }
 
-function selectObject(type, id, fallback) {
-  const obj = resolveSelectedObject(type, id, fallback);
+function selectObject(type, id, layerId, fallback) {
+  const obj = resolveSelectedObject(type, id, layerId, fallback);
   state.selectedId = obj ? (obj.id != null ? String(obj.id) : null) : null;
   state.selectedType = obj ? (obj.type || type || null) : null;
   updateInfo(obj);
@@ -713,15 +716,19 @@ function updateInfo(item) {
   c.innerHTML = cardGen ? cardGen(item, state, HDMDataAdapter) : '<div class="empty-state">Нет информации</div>';
 }
 
+function sameLayer(a, b) {
+  return a.layerId == null || b.layerId == null || a.layerId === b.layerId;
+}
+
 function isSameItem(a, b) {
   if (!a && !b) return true;
   if (!a || !b || a.type !== b.type) return false;
-  if (a.type === 'person') return a.id === b.id;
-  if (a.type === 'event') return a.personId === b.personId && a.year === b.year;
+  if (a.type === 'person') return a.id === b.id && sameLayer(a, b);
+  if (a.type === 'event') return a.personId === b.personId && a.year === b.year && sameLayer(a, b);
   if (a.type === 'historical') return a.label === b.label;
   if (a.type === 'geo') {
-    if (a.kind === 'event' || b.kind === 'event') return a.kind === b.kind && a.id === b.id;
-    return a.id === b.id;
+    if (a.kind === 'event' || b.kind === 'event') return a.kind === b.kind && a.id === b.id && sameLayer(a, b);
+    return a.id === b.id && sameLayer(a, b);
   }
   return false;
 }
@@ -863,7 +870,7 @@ function initApp() {
     if (state.view !== 'graph' || drag.moved) return;
     const r = container.getBoundingClientRect();
     const hit = hitTestGraph(e.clientX - r.left, e.clientY - r.top);
-    if (hit) selectObject(hit.type, hit.id, hit); else selectObject(null, null, null);
+    if (hit) selectObject(hit.type, hit.id, hit.layerId != null ? hit.layerId : null, hit); else selectObject(null, null, null, null);
     state.hoverItem = hit;
     renderAll();
   });
@@ -876,12 +883,12 @@ function initApp() {
     let year = null;
     if (hit.type === 'event') year = hit.year;
     else if (hit.type === 'person') {
-      const p = HDMDataAdapter.getObjectById(hit.id);
+      const p = HDMDataAdapter.getObjectById(hit.id, hit.layerId != null ? hit.layerId : null);
       if (p) year = p.birth;
     } else if (hit.type === 'historical') year = hit.start;
     if (year == null) return;
     centerOnYear(year);
-    selectObject(hit.type, hit.id, hit);
+    selectObject(hit.type, hit.id, hit.layerId != null ? hit.layerId : null, hit);
     state.hoverItem = hit;
     renderAll();
   });

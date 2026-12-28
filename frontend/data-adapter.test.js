@@ -15,6 +15,18 @@ function loadAdapter() {
 
 const DEMO_LAYER = fs.readFileSync(path.join(__dirname, 'demo-layer.json'), 'utf8');
 
+function minimalLayer(id, nodes, edges) {
+  return {
+    format_version: 1,
+    id: id,
+    version: 1,
+    updated_at: '2026-01-01T00:00:00Z',
+    nodes: nodes || [],
+    edges: edges || [],
+    sources: []
+  };
+}
+
 test('empty adapter state (project tree startup)', function () {
   const adapter = loadAdapter();
   if (adapter.getLayers().length !== 0) { throw new Error('getLayers must be empty'); }
@@ -221,4 +233,54 @@ test('title falls back to layer id', async function () {
   const info = await adapter.loadLayerText(JSON.stringify(layer));
   const meta = adapter.getLayerEntry(info.uid).meta;
   if (meta.title !== layer.id) { throw new Error('meta.title fallback: ' + meta.title); }
+});
+
+test('identical node ids in different layers resolve independently', async function () {
+  const adapter = loadAdapter();
+  const layerA = minimalLayer('layer-a', [
+    { id: 'shared-id', kind: 'actor', label: 'Из слоя A', props: { src: 'A' } }
+  ]);
+  const layerB = minimalLayer('layer-b', [
+    { id: 'shared-id', kind: 'actor', label: 'Из слоя B', props: { src: 'B' } }
+  ]);
+  const infoA = await adapter.loadLayerText(JSON.stringify(layerA));
+  const infoB = await adapter.loadLayerText(JSON.stringify(layerB));
+
+  // Composite identity: layerUid + nodeId. Actor lookups return the person view
+  // (name derived from label, layerId present); raw nodes stay intact in the entry.
+  const pa = adapter.getObjectById('shared-id', infoA.uid);
+  const pb = adapter.getObjectById('shared-id', infoB.uid);
+  if (!pa || pa.name !== 'Из слоя A' || pa.layerId !== infoA.uid) {
+    throw new Error('layer A object: ' + JSON.stringify(pa));
+  }
+  if (!pb || pb.name !== 'Из слоя B' || pb.layerId !== infoB.uid) {
+    throw new Error('layer B object: ' + JSON.stringify(pb));
+  }
+  const rawA = adapter.getLayerEntry(infoA.uid).layer.nodes[0];
+  const rawB = adapter.getLayerEntry(infoB.uid).layer.nodes[0];
+  if (rawA.props.src !== 'A' || rawB.props.src !== 'B' || rawA.kind !== 'actor') {
+    throw new Error('raw nodes must stay intact: ' + JSON.stringify([rawA, rawB]));
+  }
+  if (adapter.getObjectKind('shared-id', infoA.uid) !== 'person') { throw new Error('getObjectKind with layer'); }
+
+  // Both nodes are displayed independently (two people, unique lanes).
+  const graph = adapter.getGraphData();
+  if (graph.people.length !== 2) { throw new Error('people: ' + graph.people.length); }
+  const lanes = graph.people.map(p => p.lane);
+  if (new Set(lanes).size !== lanes.length) { throw new Error('lanes must be unique: ' + JSON.stringify(lanes)); }
+  if (!graph.people.every(p => p.name === 'Из слоя A' || p.name === 'Из слоя B')) {
+    throw new Error('people names: ' + JSON.stringify(graph.people.map(p => p.name)));
+  }
+
+  // Selection with layer context must not mix objects: wrong-layer lookup returns null,
+  // not the other layer's object.
+  if (adapter.getObjectById('shared-id', 'layer:unknown') !== null) {
+    throw new Error('unknown layer must not resolve');
+  }
+
+  // Legacy fallback (no layer context): first-loaded match wins.
+  const legacy = adapter.getObjectById('shared-id');
+  if (!legacy || legacy.name !== 'Из слоя A') {
+    throw new Error('legacy fallback: ' + JSON.stringify(legacy));
+  }
 });

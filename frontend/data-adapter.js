@@ -10,14 +10,17 @@
  * - getGraphData() -> { people, familyEvents, historicalEvents, edges } // views over VISIBLE layers
  * - getMapData()   -> { locations, geoEvents }
  * - getLayerObjects() -> object nodes of visible layers
- * - getObjectById(id) -> canonical object | null
- * - getObjectKind(id) -> string | null
+ * - getObjectById(id, layerUid) -> canonical object | null
+ * - getObjectKind(id, layerUid) -> string | null
  * - toGeoEventView(event) -> derived geo-event view | null (canonical event id preserved)
  * - rebuildIndex() -> void
  *
  * Notes:
  * - Each LAYER entry owns its stores (people/events/locations) and raw layer; nothing mixes between entries.
  * - getGraphData()/getMapData() aggregate only visible entries; item.layerId identifies the owning entry.
+ * - Node ids are unique inside one Layer but NOT across layers: identity is composite (layerUid + id).
+ *   getObjectById(id, layerUid) resolves within the given layer; without layerUid the first-loaded
+ *   match is returned (legacy fallback for callers without layer context).
  * - geoEvents is a derived view (event nodes with locId) and keeps canonical event id.
  * - Demo adapter can be replaced by an HDM adapter implementing the same contract.
  */
@@ -27,7 +30,10 @@
   // Loaded layer entries (single source of truth). Each entry:
   // { uid, layer, meta, counts, stores, visible, collapsed }
   const layerEntries = [];
-  let _idIndex = new Map();
+  // Composite identity index: node ids are unique per Layer only, so lookups are keyed
+  // by "layerUid|nodeId". The legacy map (raw id, first-loaded wins) serves callers
+  // without layer context.
+  let _idIndex = { composite: new Map(), legacy: new Map() };
   let _laneCounter = 0;   // lanes are unique across all entries
   let _uidCounter = 0;
 
@@ -261,17 +267,33 @@
   }
 
   function indexByIdAll() {
-    const map = new Map();
+    const composite = new Map();
+    const legacy = new Map();
+    function add(layerUid, key, kind, object) {
+      const ck = layerUid + '|' + String(key);
+      if (!composite.has(ck)) { composite.set(ck, { kind: kind, object: object }); }
+      const lk = String(key);
+      if (!legacy.has(lk)) { legacy.set(lk, { kind: kind, object: object }); }
+    }
     for (const entry of layerEntries) {
-      entry.stores.family.people.forEach(function (p) { if (!map.has(String(p.id))) { map.set(String(p.id), { kind: 'person', object: p }); } });
-      entry.stores.family.events.forEach(function (e) { if (e.id && !map.has(String(e.id))) { map.set(String(e.id), { kind: e.kind, object: e }); } });
-      entry.stores.world.historicalEvents.forEach(function (h) { if (!map.has(String(h.id))) { map.set(String(h.id), { kind: 'historical', object: h }); } });
-      entry.stores.geo.locations.forEach(function (l) { if (!map.has(String(l.id))) { map.set(String(l.id), { kind: 'geo', object: l }); } });
+      const uid = entry.uid;
+      entry.stores.family.people.forEach(function (p) { add(uid, p.id, 'person', p); });
+      entry.stores.family.events.forEach(function (e) { if (e.id) { add(uid, e.id, e.kind, e); } });
+      entry.stores.world.historicalEvents.forEach(function (h) { add(uid, h.id, 'historical', h); });
+      entry.stores.geo.locations.forEach(function (l) { add(uid, l.id, 'geo', l); });
       for (const n of entry.layer.nodes) {
-        if (!map.has(String(n.id))) { map.set(String(n.id), { kind: n.kind, object: n }); }
+        add(uid, n.id, n.kind, n);
       }
     }
-    return map;
+    return { composite: composite, legacy: legacy };
+  }
+
+  function lookup(id, layerUid) {
+    if (id == null) return null;
+    const key = String(id);
+    return (layerUid != null)
+      ? _idIndex.composite.get(layerUid + '|' + key) || null
+      : _idIndex.legacy.get(key) || null;
   }
 
   function countKinds(layer) {
@@ -341,13 +363,12 @@
       if (!entry) { return; }
       entry.visible = !!visible;
     },
-    getObjectById(id) {
-      if (id == null) return null;
-      const hit = _idIndex.get(String(id));
+    getObjectById(id, layerUid) {
+      const hit = lookup(id, layerUid);
       return hit ? hit.object : null;
     },
-    getObjectKind(id) {
-      const hit = _idIndex.get(String(id));
+    getObjectKind(id, layerUid) {
+      const hit = lookup(id, layerUid);
       return hit ? hit.kind : null;
     },
     getLayerObjects() {
@@ -384,9 +405,9 @@
     // Builds a derived geo view for a canonical event (keeps canonical event id).
     toGeoEventView(e) {
       if (!e) return null;
-      const loc = this.getObjectById(e.locId);
+      const loc = this.getObjectById(e.locId, e.layerId);
       if (!loc) return null;
-      const person = e.personId != null ? this.getObjectById(e.personId) : null;
+      const person = e.personId != null ? this.getObjectById(e.personId, e.layerId) : null;
       const start = e.startYear ?? e.start ?? e.year;
       const end = e.endYear ?? e.end ?? e.year;
       return {

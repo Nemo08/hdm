@@ -76,13 +76,14 @@ TypeRegistry.register('person', {
       if (p.layerId !== ds.id) continue;
       const le = graph.familyEvents.find(ev => ev.kind === 'life' && ev.personId === p.id);
       if (le && Math.abs(my - t.y2s(le.lane)) < 7 && mx >= t.x2s(le.start) && mx <= t.x2s(le.end)) {
-        return { type: 'person', id: p.id };
+        return { type: 'person', id: p.id, layerId: p.layerId };
       }
     }
     return null;
   },
   infoCard(item, s, data) {
-    const p = data.getObjectById(item.id) || data.getGraphData().people.find(pp => pp.id === item.id);
+    const p = data.getObjectById(item.id, item.layerId)
+      || data.getGraphData().people.find(pp => pp.id === item.id && (item.layerId == null || pp.layerId === item.layerId));
     if (!p) return '';
     const years = (p.birth != null ? p.birth : '?') + ' — ' + (p.death != null ? p.death : 'н.в.');
     const meta = claimMetaHtml(p);
@@ -125,15 +126,15 @@ TypeRegistry.register('event', {
     for (const e of data.getGraphData().familyEvents) {
       const year = e.year != null ? e.year : e.start;
       if (e.kind === 'event' && e.layerId === ds.id && year != null && Math.hypot(mx - t.x2s(year), my - t.y2s(e.lane)) < 12) {
-        return { type: 'event', id: e.id, personId: e.personId, year: year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId };
+        return { type: 'event', id: e.id, layerId: e.layerId, personId: e.personId, year: year, label: e.label, desc: e.desc, lane: e.lane, locId: e.locId };
       }
     }
     return null;
   },
   infoCard(item, s, data) {
-    const ev = (item.id && data.getObjectById(item.id)) || item;
-    const p = ev.personId != null ? data.getObjectById(ev.personId) : null;
-    const loc = ev.locId ? data.getObjectById(ev.locId) : null;
+    const ev = (item.id && data.getObjectById(item.id, item.layerId)) || item;
+    const p = ev.personId != null ? data.getObjectById(ev.personId, ev.layerId) : null;
+    const loc = ev.locId ? data.getObjectById(ev.locId, ev.layerId) : null;
     const roles = Array.isArray(ev.atRoles) ? ev.atRoles.filter(Boolean) : [];
     const meta = claimMetaHtml(ev);
     const year = ev.year != null ? ev.year : (ev.start != null ? ev.start : '?');
@@ -223,7 +224,7 @@ TypeRegistry.register('geo', {
         + meta
         + '</div><span class="info-tag" style="background:rgba(232,184,109,0.16);color:#e8b86d">Событие на карте</span></div>';
     }
-    const loc = (item && item.id && data && data.getObjectById) ? (data.getObjectById(item.id) || item) : item;
+    const loc = (item && item.id && data && data.getObjectById) ? (data.getObjectById(item.id, item.layerId) || item) : item;
     const coords = (loc.lat != null && loc.lng != null) ? (loc.lat.toFixed(4) + '°N, ' + loc.lng.toFixed(4) + '°E') : 'не указаны';
     const meta = claimMetaHtml(loc);
     return '<div class="info-card"><div class="info-title">' + (loc.name || loc.label || 'Без названия')
@@ -255,7 +256,7 @@ TypeRegistry.register('geo', {
 
 TypeRegistry.register('object', {
   infoCard(item, s, data) {
-    const obj = (item && item.id && data && data.getObjectById) ? (data.getObjectById(item.id) || item) : item;
+    const obj = (item && item.id && data && data.getObjectById) ? (data.getObjectById(item.id, item.layerId) || item) : item;
     const meta = claimMetaHtml(obj);
     const props = obj && obj.props && typeof obj.props === 'object' && !Array.isArray(obj.props)
       ? Object.keys(obj.props).map(function (k) { return '<div><span>' + k + ':</span> ' + String(obj.props[k]) + '</div>'; }).join('')
