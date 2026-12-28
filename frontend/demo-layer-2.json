@@ -1,83 +1,3473 @@
 {
   "format_version": 1,
-  "id": "01900000-0000-7000-8000-000000000002",
-  "version": 1,
-  "updated_at": "2026-12-28T11:00:00Z",
+  "id": "01900000-0000-7000-8000-000000000bb7",
+  "version": 2,
+  "updated_at": "2026-12-28T20:00:00Z",
   "calendar_default": "G",
-  "title": "Демо-слой 2 (дубли id)",
+  "title": "Семья Орловых: четыре поколения, Поволжье и военный контекст",
+  "author": [
+    {
+      "name": "HDM synthetic fixture",
+      "url": "https://github.com/Nemo08/hdm"
+    }
+  ],
+  "license": "CC0-1.0",
+  "citation": "Синтетический демонстрационный набор HDM: Орловы.",
   "sources": [
     {
-      "id": "01900000-0000-7000-8000-0000000000a2",
-      "title": "Метрическая книга 1902 года",
-      "added_at": "2026-12-28T11:00:00Z"
+      "id": "01900000-0000-7000-8000-0000000007d1",
+      "title": "Синтетическая семейная хроника Орловых",
+      "kind": "oral",
+      "added_at": "2026-12-28T12:00:00Z",
+      "ref": "DEMO-2-1",
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000007d2",
+      "title": "Модельная метрическая книга Никольского прихода",
+      "kind": "archive",
+      "added_at": "2026-12-28T12:00:00Z",
+      "ref": "DEMO-2-2",
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000007d3",
+      "title": "Модельная карточка воинского учёта",
+      "kind": "archive",
+      "added_at": "2026-12-28T12:00:00Z",
+      "ref": "DEMO-2-3",
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000007d4",
+      "title": "Схема волжских переселений",
+      "kind": "map",
+      "added_at": "2026-12-28T12:00:00Z",
+      "ref": "DEMO-2-4",
+      "props": {
+        "synthetic": true
+      }
     }
   ],
   "nodes": [
     {
-      "id": "01900000-0000-7000-8000-0000000000b1",
+      "id": "01900000-0000-7000-8000-000000000834",
       "kind": "actor",
-      "label": "Иван Петрович (слой Б)",
-      "whens": [
-        { "value": { "kind": "instant", "raw": "1890", "from": { "at": "1890", "op": "eq" } } },
-        { "value": { "kind": "interval", "raw": "1910–1915", "from": { "at": "1910", "op": "gte" }, "to": { "at": "1915", "op": "lte" } } }
+      "label": "Фёдор Николаевич Орлов",
+      "alt_names": [
+        {
+          "value": "Фёдор Орлов",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
       ],
-      "claim_meta": { "status": "confirmed", "note": "Подтверждено метрикой", "citations": [{ "source_id": "01900000-0000-7000-8000-0000000000a2" }] }
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1865",
+            "from": {
+              "at": "1865",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1931",
+            "from": {
+              "at": "1931",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "период трудовой миграции 1883–1900",
+            "from": {
+              "at": "1883",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1900",
+              "op": "lte"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Интервал не является датой жизни",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 1
+      }
     },
     {
-      "id": "01900000-0000-7000-8000-0000000000b2",
+      "id": "01900000-0000-7000-8000-000000000835",
       "kind": "actor",
-      "label": "Пётр Иванович (слой Б)",
+      "label": "Акулина Петровна Орлова",
+      "alt_names": [
+        {
+          "value": "Акулина Орлова",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
       "whens": [
-        { "value": { "kind": "instant", "raw": "1888", "from": { "at": "1888", "op": "eq" } } }
-      ]
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1869",
+            "from": {
+              "at": "1869",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1940",
+            "from": {
+              "at": "1940",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 1
+      }
     },
     {
-      "id": "01900000-0000-7000-8000-0000000000c1",
+      "id": "01900000-0000-7000-8000-000000000836",
+      "kind": "actor",
+      "label": "Николай Фёдорович Орлов",
+      "alt_names": [
+        {
+          "value": "Николай Орлов",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1888",
+            "from": {
+              "at": "1888",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1952",
+            "from": {
+              "at": "1952",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 2
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000837",
+      "kind": "actor",
+      "label": "Евдокия Ивановна Орлова",
+      "alt_names": [
+        {
+          "value": "Дуня Орлова",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1891",
+            "from": {
+              "at": "1891",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1964",
+            "from": {
+              "at": "1964",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 2
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000838",
+      "kind": "actor",
+      "label": "Марфа Фёдоровна Орлова",
+      "alt_names": [
+        {
+          "value": "Марфа Орлова",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1893",
+            "from": {
+              "at": "1893",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1971",
+            "from": {
+              "at": "1971",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 2
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000839",
+      "kind": "actor",
+      "label": "Степан Васильевич Беляев",
+      "alt_names": [
+        {
+          "value": "Степан Беляев",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1890",
+            "from": {
+              "at": "1890",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1942",
+            "from": {
+              "at": "1942",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 2
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000083a",
+      "kind": "actor",
+      "label": "Иван Фёдорович Орлов",
+      "alt_names": [
+        {
+          "value": "Иван Орлов",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1897",
+            "from": {
+              "at": "1897",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1943",
+            "from": {
+              "at": "1943",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 2
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000083b",
+      "kind": "actor",
+      "label": "Прасковья Семёновна Орлова",
+      "alt_names": [
+        {
+          "value": "Прасковья Орлова",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1900",
+            "from": {
+              "at": "1900",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1977",
+            "from": {
+              "at": "1977",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 2
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000083c",
+      "kind": "actor",
+      "label": "Александр Николаевич Орлов",
+      "alt_names": [
+        {
+          "value": "Саша Орлов",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1916",
+            "from": {
+              "at": "1916",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1986",
+            "from": {
+              "at": "1986",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000083d",
+      "kind": "actor",
+      "label": "Вера Николаевна Орлова",
+      "alt_names": [
+        {
+          "value": "Вера Орлова",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1919",
+            "from": {
+              "at": "1919",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1995",
+            "from": {
+              "at": "1995",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000083e",
+      "kind": "actor",
+      "label": "Лидия Степановна Беляева",
+      "alt_names": [
+        {
+          "value": "Лида Беляева",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1918",
+            "from": {
+              "at": "1918",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "2003",
+            "from": {
+              "at": "2003",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000083f",
+      "kind": "actor",
+      "label": "Михаил Степанович Беляев",
+      "alt_names": [
+        {
+          "value": "Миша Беляев",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1921",
+            "from": {
+              "at": "1921",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1943",
+            "from": {
+              "at": "1943",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000840",
+      "kind": "actor",
+      "label": "Пётр Иванович Орлов",
+      "alt_names": [
+        {
+          "value": "Пётр Орлов",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1924",
+            "from": {
+              "at": "1924",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1990",
+            "from": {
+              "at": "1990",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000841",
+      "kind": "actor",
+      "label": "Галина Александровна Орлова",
+      "alt_names": [
+        {
+          "value": "Галя Орлова",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1941",
+            "from": {
+              "at": "1941",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "2011",
+            "from": {
+              "at": "2011",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000842",
+      "kind": "actor",
+      "label": "Юрий Александрович Орлов",
+      "alt_names": [
+        {
+          "value": "Юра Орлов",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1944",
+            "from": {
+              "at": "1944",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        },
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "2018",
+            "from": {
+              "at": "2018",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата смерти в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000843",
+      "kind": "actor",
+      "label": "Надежда Петровна Орлова",
+      "alt_names": [
+        {
+          "value": "Надя Орлова",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1948",
+            "from": {
+              "at": "1948",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000844",
+      "kind": "actor",
+      "label": "Владимир Петрович Орлов",
+      "alt_names": [
+        {
+          "value": "Володя Орлов",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1951",
+            "from": {
+              "at": "1951",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 3
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000845",
+      "kind": "actor",
+      "label": "Ирина Михайловна",
+      "alt_names": [
+        {
+          "value": "Ирина",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1946",
+            "from": {
+              "at": "1946",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 4
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000846",
+      "kind": "actor",
+      "label": "Олег Юрьевич",
+      "alt_names": [
+        {
+          "value": "Олег",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1968",
+            "from": {
+              "at": "1968",
+              "op": "eq"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Дата рождения в демонстрационном наборе",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d2",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "confirmed",
+        "note": "Персонаж синтетический; данные созданы для проверки возможностей LAYER"
+      },
+      "props": {
+        "synthetic": true,
+        "generation": 4
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000008fc",
       "kind": "event",
-      "label": "Первая мировая война (слой Б)",
+      "subtype": "birth",
+      "label": "Рождение Фёдора Орлова",
       "whens": [
-        { "value": { "kind": "interval", "raw": "1914–1918", "from": { "at": "1914", "op": "gte" }, "to": { "at": "1918", "op": "lte" } } }
-      ]
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1865",
+            "from": {
+              "at": "1865",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
     },
     {
-      "id": "01900000-0000-7000-8000-0000000000d1",
+      "id": "01900000-0000-7000-8000-0000000008fd",
+      "kind": "event",
+      "subtype": "birth",
+      "label": "Рождение Акулины Орловой",
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1869",
+            "from": {
+              "at": "1869",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000008fe",
+      "kind": "event",
+      "subtype": "migration",
+      "label": "Переезд Николая в Самару",
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1908",
+            "from": {
+              "at": "1908",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000008ff",
+      "kind": "event",
+      "subtype": "marriage",
+      "label": "Брак Николая и Евдокии",
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1912",
+            "from": {
+              "at": "1912",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000900",
+      "kind": "event",
+      "subtype": "war",
+      "label": "Первая мировая война",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1914–1918",
+            "from": {
+              "at": "1914",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1918",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000901",
+      "kind": "event",
+      "subtype": "military_service",
+      "label": "Служба Николая на Юго-Западном фронте",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1915–1917",
+            "from": {
+              "at": "1915",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1917",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000902",
+      "kind": "event",
+      "subtype": "birth",
+      "label": "Рождение Александра Орлова",
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1916",
+            "from": {
+              "at": "1916",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000903",
+      "kind": "event",
+      "subtype": "migration",
+      "label": "Переезд семьи в Казань",
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1922",
+            "from": {
+              "at": "1922",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000904",
+      "kind": "event",
+      "subtype": "historical_context",
+      "label": "Коллективизация в Поволжье",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1930–1933",
+            "from": {
+              "at": "1930",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1933",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000905",
+      "kind": "event",
+      "subtype": "war",
+      "label": "Великая Отечественная война",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1941–1945",
+            "from": {
+              "at": "1941",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1945",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000906",
+      "kind": "event",
+      "subtype": "battle",
+      "label": "Оборона Ленинграда",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1941–1944",
+            "from": {
+              "at": "1941",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1944",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000907",
+      "kind": "event",
+      "subtype": "battle",
+      "label": "Курская битва",
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1943",
+            "from": {
+              "at": "1943",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000908",
+      "kind": "event",
+      "subtype": "death",
+      "label": "Гибель Ивана Орлова",
+      "whens": [
+        {
+          "value": {
+            "kind": "instant",
+            "raw": "1943",
+            "from": {
+              "at": "1943",
+              "op": "eq"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000909",
+      "kind": "event",
+      "subtype": "evacuation",
+      "label": "Эвакуация семьи на Урал",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1941–1942",
+            "from": {
+              "at": "1941",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1942",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000090a",
+      "kind": "event",
+      "subtype": "migration",
+      "label": "Возвращение в Поволжье",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1945–1946",
+            "from": {
+              "at": "1945",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1946",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-00000000090b",
+      "kind": "event",
+      "subtype": "historical_context",
+      "label": "Послевоенное восстановление хозяйства",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "1946–1950",
+            "from": {
+              "at": "1946",
+              "op": "gte"
+            },
+            "to": {
+              "at": "1950",
+              "op": "lte"
+            }
+          },
+          "status": "confirmed",
+          "note": "Синтетическое событие для демонстрации временных связей",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d1",
+              "confidence": "direct"
+            }
+          ]
+        }
+      ],
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Контекстное событие; исторические даты используются как ориентир, семейная связь синтетическая."
+      },
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009c4",
+      "kind": "place",
+      "label": "Село Никольское",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              46.35,
+              53.15
+            ]
+          },
+          "precision": "point",
+          "status": "hypothesis",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009c5",
+      "kind": "place",
+      "label": "Самара",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              50.1,
+              53.2
+            ]
+          },
+          "precision": "point",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009c6",
+      "kind": "place",
+      "label": "Казань",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              49.12,
+              55.79
+            ]
+          },
+          "precision": "point",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009c7",
+      "kind": "place",
+      "label": "Сызрань",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              48.47,
+              53.16
+            ]
+          },
+          "precision": "point",
+          "status": "hypothesis",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009c8",
+      "kind": "place",
+      "label": "Волга у Самары",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                48.2,
+                53.0
+              ],
+              [
+                49.1,
+                53.1
+              ],
+              [
+                50.1,
+                53.2
+              ]
+            ]
+          },
+          "precision": "district",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009c9",
       "kind": "place",
       "label": "Киев",
       "geoms": [
-        { "geojson": { "type": "Polygon", "coordinates": [[[30.5233, 50.4501], [30.6, 50.5], [30.4, 50.4], [30.5233, 50.4501]]] }, "precision": "area" }
-      ]
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              30.5233,
+              50.4501
+            ]
+          },
+          "precision": "point",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
     },
     {
-      "id": "01900000-0000-7000-8000-0000000000e1",
+      "id": "01900000-0000-7000-8000-0000000009ca",
+      "kind": "place",
+      "label": "Курская дуга",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  35.0,
+                  50.0
+                ],
+                [
+                  37.0,
+                  50.0
+                ],
+                [
+                  37.0,
+                  52.0
+                ],
+                [
+                  35.0,
+                  52.0
+                ],
+                [
+                  35.0,
+                  50.0
+                ]
+              ]
+            ]
+          },
+          "precision": "area",
+          "status": "hypothesis",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009cb",
+      "kind": "place",
+      "label": "Ленинград",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              30.3351,
+              59.9343
+            ]
+          },
+          "precision": "point",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009cc",
+      "kind": "place",
+      "label": "Район Сталинграда",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              44.5169,
+              48.708
+            ]
+          },
+          "precision": "point",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009cd",
+      "kind": "place",
+      "label": "Уральский эвакуационный пункт",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              59.6,
+              56.8
+            ]
+          },
+          "precision": "point",
+          "status": "hypothesis",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-0000000009ce",
+      "kind": "place",
+      "label": "Берлин",
+      "geoms": [
+        {
+          "geojson": {
+            "type": "Point",
+            "coordinates": [
+              13.405,
+              52.52
+            ]
+          },
+          "precision": "point",
+          "status": "confirmed",
+          "citations": [
+            {
+              "source_id": "01900000-0000-7000-8000-0000000007d4",
+              "confidence": "indirect"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000a8c",
       "kind": "object",
-      "label": "Метрическая запись"
+      "label": "Свидетельство о браке Николая и Евдокии",
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Условный материальный/документальный объект демонстрационного набора."
+      },
+      "props": {
+        "synthetic": true,
+        "media_kind": "photograph"
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000a8d",
+      "kind": "object",
+      "label": "Фотография семьи у Волги",
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Условный материальный/документальный объект демонстрационного набора."
+      },
+      "props": {
+        "synthetic": true,
+        "media_kind": "document"
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000a8e",
+      "kind": "object",
+      "label": "Письмо с фронта",
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Условный материальный/документальный объект демонстрационного набора."
+      },
+      "props": {
+        "synthetic": true,
+        "media_kind": "photograph"
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000a8f",
+      "kind": "object",
+      "label": "Военный жетон",
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Условный материальный/документальный объект демонстрационного набора."
+      },
+      "props": {
+        "synthetic": true,
+        "media_kind": "document"
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000a90",
+      "kind": "object",
+      "label": "Схема эвакуации",
+      "claim_meta": {
+        "status": "hypothesis",
+        "note": "Условный материальный/документальный объект демонстрационного набора."
+      },
+      "props": {
+        "synthetic": true,
+        "media_kind": "photograph"
+      }
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b86",
+      "kind": "event",
+      "subtype": "research_note",
+      "label": "Неуточнённый период семейного переселения",
+      "whens": [
+        {
+          "value": {
+            "kind": "interval",
+            "raw": "между концом XIX и началом XX века",
+            "from": {
+              "at": "1895",
+              "op": "gte"
+            }
+          },
+          "status": "hypothesis",
+          "note": "Открытая верхняя граница; не использовать как точную дату."
+        }
+      ],
+      "props": {
+        "synthetic": true
+      }
     }
   ],
   "edges": [
     {
-      "id": "01900000-0000-7000-8000-0000000000f1",
-      "type": "participated",
-      "from": "01900000-0000-7000-8000-0000000000b1",
-      "to": "01900000-0000-7000-8000-0000000000c1",
-      "directed": true,
-      "role": "subject",
-      "claim_meta": { "status": "hypothesis", "note": "Гипотеза по метрике" }
-    },
-    {
-      "id": "01900000-0000-7000-8000-0000000000f2",
-      "type": "at",
-      "from": "01900000-0000-7000-8000-0000000000c1",
-      "to": "01900000-0000-7000-8000-0000000000d1",
-      "directed": true,
-      "role": "origin"
-    },
-    {
-      "id": "01900000-0000-7000-8000-0000000000f4",
+      "id": "01900000-0000-7000-8000-000000000af1",
       "type": "related",
-      "from": "01900000-0000-7000-8000-0000000000b1",
-      "to": "01900000-0000-7000-8000-0000000000b2",
+      "from": "01900000-0000-7000-8000-000000000834",
+      "to": "01900000-0000-7000-8000-000000000836",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1887",
+          "from": {
+            "at": "1887",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af2",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000835",
+      "to": "01900000-0000-7000-8000-000000000836",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1887",
+          "from": {
+            "at": "1887",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af3",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000834",
+      "to": "01900000-0000-7000-8000-000000000838",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1892",
+          "from": {
+            "at": "1892",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af4",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000835",
+      "to": "01900000-0000-7000-8000-000000000838",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1892",
+          "from": {
+            "at": "1892",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af5",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000834",
+      "to": "01900000-0000-7000-8000-00000000083a",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1896",
+          "from": {
+            "at": "1896",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af6",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000835",
+      "to": "01900000-0000-7000-8000-00000000083a",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1896",
+          "from": {
+            "at": "1896",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af7",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000836",
+      "to": "01900000-0000-7000-8000-00000000083c",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1915",
+          "from": {
+            "at": "1915",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af8",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000837",
+      "to": "01900000-0000-7000-8000-00000000083c",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1915",
+          "from": {
+            "at": "1915",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000af9",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000836",
+      "to": "01900000-0000-7000-8000-00000000083d",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1918",
+          "from": {
+            "at": "1918",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000afa",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000837",
+      "to": "01900000-0000-7000-8000-00000000083d",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1918",
+          "from": {
+            "at": "1918",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000afb",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000838",
+      "to": "01900000-0000-7000-8000-00000000083e",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1917",
+          "from": {
+            "at": "1917",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000afc",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000839",
+      "to": "01900000-0000-7000-8000-00000000083e",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1917",
+          "from": {
+            "at": "1917",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000afd",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000838",
+      "to": "01900000-0000-7000-8000-00000000083f",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1920",
+          "from": {
+            "at": "1920",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000afe",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000839",
+      "to": "01900000-0000-7000-8000-00000000083f",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1920",
+          "from": {
+            "at": "1920",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000aff",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083c",
+      "to": "01900000-0000-7000-8000-000000000841",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1940",
+          "from": {
+            "at": "1940",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b00",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083d",
+      "to": "01900000-0000-7000-8000-000000000841",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1940",
+          "from": {
+            "at": "1940",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b01",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083c",
+      "to": "01900000-0000-7000-8000-000000000842",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1943",
+          "from": {
+            "at": "1943",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b02",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083d",
+      "to": "01900000-0000-7000-8000-000000000842",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1943",
+          "from": {
+            "at": "1943",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b03",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083e",
+      "to": "01900000-0000-7000-8000-000000000845",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1945",
+          "from": {
+            "at": "1945",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b04",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083f",
+      "to": "01900000-0000-7000-8000-000000000845",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1945",
+          "from": {
+            "at": "1945",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b05",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000840",
+      "to": "01900000-0000-7000-8000-000000000843",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1947",
+          "from": {
+            "at": "1947",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b06",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000843",
+      "to": "01900000-0000-7000-8000-000000000843",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1947",
+          "from": {
+            "at": "1947",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b07",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000840",
+      "to": "01900000-0000-7000-8000-000000000844",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1950",
+          "from": {
+            "at": "1950",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b08",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000843",
+      "to": "01900000-0000-7000-8000-000000000844",
+      "directed": true,
+      "role": "parent",
+      "when": {
+        "value": {
+          "kind": "instant",
+          "raw": "1950",
+          "from": {
+            "at": "1950",
+            "op": "eq"
+          }
+        }
+      },
+      "status": "hypothesis",
+      "note": "Родительство в синтетической семейной схеме; не биологическое доказательство.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d2",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b09",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000834",
+      "to": "01900000-0000-7000-8000-000000000835",
       "directed": false,
-      "claim_meta": { "status": "confirmed", "citations": [{ "source_id": "01900000-0000-7000-8000-0000000000a2" }] }
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b0a",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000836",
+      "to": "01900000-0000-7000-8000-000000000837",
+      "directed": false,
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b0b",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000838",
+      "to": "01900000-0000-7000-8000-000000000839",
+      "directed": false,
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b0c",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083a",
+      "to": "01900000-0000-7000-8000-00000000083b",
+      "directed": false,
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b0d",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083c",
+      "to": "01900000-0000-7000-8000-00000000083d",
+      "directed": false,
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b0e",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-00000000083e",
+      "to": "01900000-0000-7000-8000-00000000083f",
+      "directed": false,
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b0f",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000841",
+      "to": "01900000-0000-7000-8000-000000000845",
+      "directed": false,
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b10",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000842",
+      "to": "01900000-0000-7000-8000-000000000846",
+      "directed": false,
+      "role": "spouse",
+      "status": "confirmed",
+      "note": "Синтетическая семейная связь.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b11",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-000000000836",
+      "to": "01900000-0000-7000-8000-000000000901",
+      "directed": true,
+      "role": "soldier",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b12",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-00000000083a",
+      "to": "01900000-0000-7000-8000-000000000901",
+      "directed": true,
+      "role": "soldier",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b13",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-00000000083f",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "role": "soldier",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b14",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-00000000083e",
+      "to": "01900000-0000-7000-8000-000000000906",
+      "directed": true,
+      "role": "civilian",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b15",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-00000000083c",
+      "to": "01900000-0000-7000-8000-000000000907",
+      "directed": true,
+      "role": "civilian",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b16",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-000000000840",
+      "to": "01900000-0000-7000-8000-000000000907",
+      "directed": true,
+      "role": "soldier",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b17",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-000000000841",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "role": "evacuee",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b18",
+      "type": "participated",
+      "from": "01900000-0000-7000-8000-000000000842",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "role": "evacuee",
+      "status": "hypothesis",
+      "note": "Участие задано для демонстрации; не является историческим утверждением о реальном лице.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d3",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b19",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-0000000008fe",
+      "to": "01900000-0000-7000-8000-0000000009c4",
+      "directed": true,
+      "role": "origin",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b1a",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-0000000008fe",
+      "to": "01900000-0000-7000-8000-0000000009c5",
+      "directed": true,
+      "role": "destination",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b1b",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000901",
+      "to": "01900000-0000-7000-8000-0000000009c5",
+      "directed": true,
+      "role": "location",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b1c",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000903",
+      "to": "01900000-0000-7000-8000-0000000009c5",
+      "directed": true,
+      "role": "destination",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b1d",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000903",
+      "to": "01900000-0000-7000-8000-0000000009c6",
+      "directed": true,
+      "role": "origin",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b1e",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000906",
+      "to": "01900000-0000-7000-8000-0000000009cb",
+      "directed": true,
+      "role": "location",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b1f",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000907",
+      "to": "01900000-0000-7000-8000-0000000009ca",
+      "directed": true,
+      "role": "location",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b20",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000908",
+      "to": "01900000-0000-7000-8000-0000000009cc",
+      "directed": true,
+      "role": "location",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b21",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000909",
+      "to": "01900000-0000-7000-8000-0000000009c4",
+      "directed": true,
+      "role": "origin",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b22",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-000000000909",
+      "to": "01900000-0000-7000-8000-0000000009cd",
+      "directed": true,
+      "role": "destination",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b23",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-00000000090a",
+      "to": "01900000-0000-7000-8000-0000000009cd",
+      "directed": true,
+      "role": "origin",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b24",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-00000000090a",
+      "to": "01900000-0000-7000-8000-0000000009c4",
+      "directed": true,
+      "role": "destination",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b25",
+      "type": "at",
+      "from": "01900000-0000-7000-8000-00000000090b",
+      "to": "01900000-0000-7000-8000-0000000009c4",
+      "directed": true,
+      "role": "location",
+      "status": "confirmed",
+      "note": "Географическая привязка синтетического события.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d4",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b26",
+      "type": "part_of",
+      "from": "01900000-0000-7000-8000-000000000901",
+      "to": "01900000-0000-7000-8000-000000000900",
+      "directed": true,
+      "status": "confirmed",
+      "note": "Событие входит в более широкий исторический период.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b27",
+      "type": "part_of",
+      "from": "01900000-0000-7000-8000-000000000906",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "status": "confirmed",
+      "note": "Событие входит в более широкий исторический период.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b28",
+      "type": "part_of",
+      "from": "01900000-0000-7000-8000-000000000907",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "status": "confirmed",
+      "note": "Событие входит в более широкий исторический период.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b29",
+      "type": "part_of",
+      "from": "01900000-0000-7000-8000-000000000908",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "status": "confirmed",
+      "note": "Событие входит в более широкий исторический период.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b2a",
+      "type": "part_of",
+      "from": "01900000-0000-7000-8000-000000000909",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "status": "confirmed",
+      "note": "Событие входит в более широкий исторический период.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b2b",
+      "type": "part_of",
+      "from": "01900000-0000-7000-8000-00000000090a",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "status": "confirmed",
+      "note": "Событие входит в более широкий исторический период.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b2c",
+      "type": "part_of",
+      "from": "01900000-0000-7000-8000-00000000090b",
+      "to": "01900000-0000-7000-8000-000000000905",
+      "directed": true,
+      "status": "confirmed",
+      "note": "Событие входит в более широкий исторический период.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "direct"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b2d",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000a8c",
+      "to": "01900000-0000-7000-8000-0000000008fc",
+      "directed": true,
+      "role": "applies_to",
+      "status": "hypothesis",
+      "note": "Документ/предмет связан с событием в демонстрационной модели.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b2e",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000a8d",
+      "to": "01900000-0000-7000-8000-0000000008fd",
+      "directed": true,
+      "role": "applies_to",
+      "status": "hypothesis",
+      "note": "Документ/предмет связан с событием в демонстрационной модели.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b2f",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000a8e",
+      "to": "01900000-0000-7000-8000-0000000008fe",
+      "directed": true,
+      "role": "applies_to",
+      "status": "hypothesis",
+      "note": "Документ/предмет связан с событием в демонстрационной модели.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b30",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000a8f",
+      "to": "01900000-0000-7000-8000-0000000008ff",
+      "directed": true,
+      "role": "applies_to",
+      "status": "hypothesis",
+      "note": "Документ/предмет связан с событием в демонстрационной модели.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b31",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000a90",
+      "to": "01900000-0000-7000-8000-000000000900",
+      "directed": true,
+      "role": "applies_to",
+      "status": "hypothesis",
+      "note": "Документ/предмет связан с событием в демонстрационной модели.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "indirect"
+        }
+      ]
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000b32",
+      "type": "related",
+      "from": "01900000-0000-7000-8000-000000000b86",
+      "to": "01900000-0000-7000-8000-0000000008fe",
+      "directed": true,
+      "role": "related_to",
+      "status": "hypothesis",
+      "note": "Связь исследовательской гипотезы с переселением.",
+      "citations": [
+        {
+          "source_id": "01900000-0000-7000-8000-0000000007d1",
+          "confidence": "indirect"
+        }
+      ]
     }
   ]
 }
