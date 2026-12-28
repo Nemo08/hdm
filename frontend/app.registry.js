@@ -135,6 +135,10 @@ function distToSegment(px, py, x1, y1, x2, y2) {
 // 'connection' searchIndex lists every edge) and its infoCard shows both
 // endpoints. No fake coordinates are invented for unanchored edges.
 function edgeGeometry(data, t, layerId, edge) {
+  // Parent-child links are vertical at the child's birth x (see
+  // parentChildVertical); every other edge uses the anchor matrix below.
+  const vc = parentChildVertical(data, t, layerId, edge);
+  if (vc) return [vc[0], vc[1], false];
   const a = nodeAnchor(data, t, layerId, edge.from);
   const b = nodeAnchor(data, t, layerId, edge.to);
   if (!a && !b) return null;
@@ -160,6 +164,26 @@ function participationSegment(data, t, layerId, edge) {
   if (!ev || ev.start == null || ev.end == null || ev.end <= ev.start) return null;
   const y = t.y2s(actor.lane);
   return [t.x2s(ev.start), y, t.x2s(ev.end)];
+}
+
+// Parent-child (kinship) geometry: the link is anchored in time by the child's
+// birth — the start of the child's lifeline — and the parent marks that same
+// birth on their own lane. Both endpoints therefore share the child's birth x
+// and differ only in lane, so the edge renders as a vertical segment. Returns
+// [p1, p2] in screen space, or null when the edge is not actor→actor, an
+// endpoint has no lane, or the child has no datable birth — edgeGeometry then
+// falls back to the anchor matrix. Convention: from = parent, to = child.
+function parentChildVertical(data, t, layerId, edge) {
+  if (!edge) return null;
+  const graph = data.getGraphData();
+  const parent = graph.people.find(p => p.layerId === layerId && p.id === edge.from);
+  const child = graph.people.find(p => p.layerId === layerId && p.id === edge.to);
+  if (!parent || !child) return null;
+  if (parent.lane == null || child.lane == null) return null;
+  const birth = personAnchorYear(child, data);
+  if (birth == null) return null;
+  const x = t.x2s(birth);
+  return [{ x, y: t.y2s(parent.lane) }, { x, y: t.y2s(child.lane) }];
 }
 
 function edgeItem(edge) {

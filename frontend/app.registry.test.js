@@ -246,3 +246,45 @@ test('participated edge hit-tests on the actor lane across the event period', as
     throw new Error('far from the lane must miss: ' + JSON.stringify(miss));
   }
 });
+
+// Parent-child links are vertical: both endpoints sit on the child's birth x
+// (the child's lifeline start) and differ only in lane.
+const PAR_NODES = [
+  { id: 'par', kind: 'actor', label: 'Родитель',
+    whens: [{ value: { kind: 'instant', raw: '1920', from: { at: '1920', op: 'eq' } } },
+            { value: { kind: 'instant', raw: '2000', from: { at: '2000', op: 'eq' } } }] },
+  { id: 'chi', kind: 'actor', label: 'Ребёнок',
+    whens: [{ value: { kind: 'instant', raw: '1945', from: { at: '1945', op: 'eq' } } }] }
+];
+const PAR_EDGES = [
+  { id: 'e-par', type: 'related', from: 'par', to: 'chi', directed: true, role: 'parent' }
+];
+
+test('parent-child edge is vertical at the child birth x', async function () {
+  const { adapter, registry, edgeGeometry } = loadEnv();
+  const info = await adapter.loadLayerText(JSON.stringify(minimalLayer('layer-par', PAR_NODES, PAR_EDGES)));
+  const graph = adapter.getGraphData();
+  const edge = graph.edges.find(e => e.id === 'e-par' && e.layerId === info.uid);
+  const parent = graph.people.find(p => p.id === 'par' && p.layerId === info.uid);
+  const child = graph.people.find(p => p.id === 'chi' && p.layerId === info.uid);
+  if (!edge || !parent || !child) { throw new Error('fixture missing edge/actors'); }
+
+  const geo = edgeGeometry(adapter, BAND_T, info.uid, edge);
+  if (!geo) { throw new Error('parent edge geometry missing'); }
+  const [p1, p2, stub] = geo;
+  if (stub) { throw new Error('parent edge must not be a stub'); }
+  // Both endpoints share the child's birth x (1945 → (1945-1900)*10 = 450).
+  if (p1.x !== 450 || p2.x !== 450) {
+    throw new Error('parent edge must be vertical at child birth x: ' + JSON.stringify(geo));
+  }
+  if (p1.y !== BAND_T.y2s(parent.lane) || p2.y !== BAND_T.y2s(child.lane)) {
+    throw new Error('parent edge must span parent→child lanes: ' + JSON.stringify(geo));
+  }
+
+  // Hit-test along the vertical segment (midpoint between the two lanes).
+  const ds = { id: info.uid };
+  const hit = registry.hitTests.connection(450, (p1.y + p2.y) / 2, BAND_T, {}, adapter, ds);
+  if (!hit || hit.id !== 'e-par' || hit.type !== 'edge') {
+    throw new Error('vertical segment hit: ' + JSON.stringify(hit));
+  }
+});
