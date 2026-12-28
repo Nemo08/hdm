@@ -155,6 +155,17 @@
     return layer.edges.filter(function (e) { return e.type === 'at' && e.from === eventId; }).map(function (e) { return e.role; });
   }
 
+  // Edge view for UI: keeps all raw fields, adds layerId and flattened claim_meta.
+  function edgeViewOf(e, ownerId, layer) {
+    const view = Object.assign({}, e, { layerId: ownerId });
+    if (e.claim_meta) {
+      view.status = e.claim_meta.status;
+      view.note = e.claim_meta.note;
+      view.citations = resolveCitations(e.claim_meta.citations, layer.sources);
+    }
+    return view;
+  }
+
   function buildLayerStores(layer, cfg, laneState, ownerId) {
     const people = [];
     const familyEvents = [];
@@ -389,7 +400,9 @@
         people.push(...entry.stores.family.people);
         familyEvents.push(...entry.stores.family.events);
         historicalEvents.push(...entry.stores.world.historicalEvents);
-        edges.push(...entry.layer.edges);
+        // Edge views carry layerId and flattened claim_meta fields for the UI card;
+        // raw edge fields (type, from, to, directed, role, when, claim_meta) are preserved.
+        edges.push(...entry.layer.edges.map(function (e) { return edgeViewOf(e, entry.uid, entry.layer); }));
       }
       return { people: people, familyEvents: familyEvents, historicalEvents: historicalEvents, edges: edges };
     },

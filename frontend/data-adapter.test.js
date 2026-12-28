@@ -284,3 +284,112 @@ test('identical node ids in different layers resolve independently', async funct
     throw new Error('legacy fallback: ' + JSON.stringify(legacy));
   }
 });
+
+test('edge views preserve raw fields, layerId and flattened claim_meta', async function () {
+  const adapter = loadAdapter();
+  const info = await adapter.loadLayerText(DEMO_LAYER);
+  const edges = adapter.getGraphData().edges;
+  const byId = {};
+  edges.forEach(e => { byId[e.id] = e; });
+
+  // participated edge: raw from/to/directed/role + flattened claim_meta.
+  const f1 = byId['01900000-0000-7000-8000-0000000000f1'];
+  if (!f1) { throw new Error('edge f1 missing: ' + JSON.stringify(edges)); }
+  if (f1.type !== 'participated') { throw new Error('f1.type: ' + f1.type); }
+  if (f1.from !== '01900000-0000-7000-8000-0000000000b1' || f1.to !== '01900000-0000-7000-8000-0000000000c1') {
+    throw new Error('f1 endpoints: ' + JSON.stringify(f1));
+  }
+  if (f1.directed !== true || f1.role !== 'subject') { throw new Error('f1 directed/role: ' + JSON.stringify(f1)); }
+  if (f1.layerId !== info.uid) { throw new Error('f1.layerId: ' + f1.layerId); }
+  if (f1.status !== 'rejected' || f1.note !== 'Ребро не подтверждено источником') {
+    throw new Error('f1 claim_meta flattening: ' + JSON.stringify(f1));
+  }
+  // claim_meta without citations must not invent them.
+  if (f1.citations !== undefined) { throw new Error('f1.citations must stay absent: ' + JSON.stringify(f1.citations)); }
+
+  // at edges preserve role (origin/destination) and direction.
+  const atEdges = edges.filter(e => e.type === 'at');
+  if (atEdges.length !== 2) { throw new Error('at edges: ' + atEdges.length); }
+  if (atEdges[0].role !== 'origin' || atEdges[1].role !== 'destination') {
+    throw new Error('at roles: ' + JSON.stringify(atEdges.map(e => e.role)));
+  }
+  if (!atEdges.every(e => e.directed === true)) { throw new Error('at edges must keep directed'); }
+
+  // related edge preserves when and claim_meta.
+  const f4 = byId['01900000-0000-7000-8000-0000000000f4'];
+  if (!f4) { throw new Error('edge f4 missing'); }
+  if (!f4.when || f4.when.raw !== '1900') { throw new Error('f4.when: ' + JSON.stringify(f4.when)); }
+  if (f4.role !== 'parent' || f4.status !== 'rejected') { throw new Error('f4 role/status: ' + JSON.stringify(f4)); }
+
+  // Every edge view belongs to the owning layer entry.
+  if (!edges.every(e => e.layerId === info.uid)) { throw new Error('edge layerId mismatch'); }
+});
+
+test('edge citations resolve against layer sources', async function () {
+  const adapter = loadAdapter();
+  const layer = minimalLayer('layer-c', [
+    { id: 'n1', kind: 'actor', label: 'А' },
+    { id: 'n2', kind: 'actor', label: 'Б' }
+  ], [
+    {
+      id: 'e1', type: 'related', from: 'n1', to: 'n2', directed: false,
+      claim_meta: { status: 'confirmed', citations: [{ source_id: 'src-1' }] }
+    }
+  ]);
+  layer.sources = [{ id: 'src-1', title: 'Архивная запись', added_at: '2026-01-01T00:00:00Z' }];
+  const info = await adapter.loadLayerText(JSON.stringify(layer));
+  const edge = adapter.getGraphData().edges[0];
+  if (!edge || edge.layerId !== info.uid) { throw new Error('edge: ' + JSON.stringify(edge)); }
+  if (!Array.isArray(edge.citations) || edge.citations[0] !== 'Архивная запись') {
+    throw new Error('citations must resolve to source title: ' + JSON.stringify(edge.citations));
+  }
+  if (edge.directed !== false) { throw new Error('directed=false must be preserved'); }
+});
+
+test('edges of a hidden layer are excluded while the visible layer keeps its edges', async function () {
+  const adapter = loadAdapter();
+  const mk = (id, label) => minimalLayer(id, [
+    { id: 'n1', kind: 'actor', label: label + ' 1' },
+    { id: 'n2', kind: 'actor', label: label + ' 2' }
+  ], [
+    { id: 'e1', type: 'related', from: 'n1', to: 'n2', directed: true, role: 'r' }
+  ]);
+  const infoA = await adapter.loadLayerText(JSON.stringify(mk('layer-a', 'A')));
+  const infoB = await adapter.loadLayerText(JSON.stringify(mk('layer-b', 'Б')));
+
+  adapter.setLayerVisible(infoB.uid, false);
+  const edges = adapter.getGraphData().edges;
+  if (edges.length !== 1) { throw new Error('hidden layer edges must be excluded: ' + JSON.stringify(edges)); }
+  if (edges[0].layerId !== infoA.uid) { throw new Error('remaining edge must belong to the visible layer'); }
+
+  adapter.setLayerVisible(infoB.uid, true);
+  if (adapter.getGraphData().edges.length !== 2) { throw new Error('edges must return after show'); }
+});
+
+test('edge endpoints resolve per layer when node ids are duplicated', async function () {
+  const adapter = loadAdapter();
+  const mk = (id, prefix) => minimalLayer(id, [
+    { id: 'shared-a', kind: 'actor', label: prefix + ' 1' },
+    { id: 'shared-b', kind: 'actor', label: prefix + ' 2' }
+  ], [
+    { id: 'e-rel', type: 'related', from: 'shared-a', to: 'shared-b', directed: true, role: 'parent' }
+  ]);
+  const infoA = await adapter.loadLayerText(JSON.stringify(mk('layer-a', 'А')));
+  const infoB = await adapter.loadLayerText(JSON.stringify(mk('layer-b', 'Б')));
+
+  const edges = adapter.getGraphData().edges;
+  if (edges.length !== 2) { throw new Error('edges: ' + edges.length); }
+  for (const e of edges) {
+    // Endpoints resolve within the edge's own layer, not the first-loaded match.
+    const from = adapter.getObjectById(e.from, e.layerId);
+    const to = adapter.getObjectById(e.to, e.layerId);
+    if (!from || from.layerId !== e.layerId || !to || to.layerId !== e.layerId) {
+      throw new Error('endpoint resolution mismatch: ' + JSON.stringify({ from: from, to: to, edge: e }));
+    }
+    const expectedFrom = e.layerId === infoA.uid ? 'А 1' : 'Б 1';
+    const expectedTo = e.layerId === infoA.uid ? 'А 2' : 'Б 2';
+    if (from.name !== expectedFrom || to.name !== expectedTo) {
+      throw new Error('endpoint names mixed across layers: ' + JSON.stringify([from.name, to.name]));
+    }
+  }
+});

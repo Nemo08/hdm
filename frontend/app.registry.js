@@ -42,6 +42,92 @@ const LAYER_GROUPS = [
   { group: 'edges', type: 'connection', label: 'Связи' }
 ];
 
+// LAYER edge types supported by the graph renderer.
+const EDGE_TYPE_LABELS = {
+  participated: 'Участие',
+  at: 'Место события',
+  part_of: 'Часть',
+  related: 'Связано'
+};
+const EDGE_TYPE_COLORS = {
+  participated: '#6aa9ff',
+  at: '#4cd495',
+  part_of: '#c792ea',
+  related: '#9aa3ad'
+};
+
+function edgeNodeName(data, layerId, nodeId) {
+  const o = data.getObjectById(nodeId, layerId);
+  if (!o) return String(nodeId);
+  return o.label || o.name || o.title || String(nodeId);
+}
+
+// Timeline anchor of a node inside one layer: { x, y } in screen space, or null
+// when the node has no timeline anchor (places, objects, actors without whens).
+// Endpoints without an anchor are projected onto the other endpoint with a dashed stub.
+function nodeAnchor(data, t, layerId, nodeId) {
+  const graph = data.getGraphData();
+  const p = graph.people.find(pp => pp.layerId === layerId && pp.id === nodeId);
+  if (p) {
+    const year = personAnchorYear(p, data);
+    return year == null ? null : { x: t.x2s(year), y: t.y2s(p.lane) };
+  }
+  const ev = graph.familyEvents.find(e => e.layerId === layerId && e.id === nodeId && e.kind === 'event');
+  if (ev) {
+    const year = ev.year != null ? ev.year : ev.start;
+    return year == null ? null : { x: t.x2s(year), y: t.y2s(ev.lane) };
+  }
+  return null;
+}
+
+// Year that anchors a person on the timeline. Until birth/death are derived from
+// explicit data only, this is the birth year (null when absent).
+function personAnchorYear(p, data) {
+  return p.birth != null ? p.birth : null;
+}
+
+function drawEdgeArrow(ctx, x1, y1, x2, y2, color) {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const size = 7;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - size * Math.cos(angle - Math.PI / 6), y2 - size * Math.sin(angle - Math.PI / 6));
+  ctx.lineTo(x2 - size * Math.cos(angle + Math.PI / 6), y2 - size * Math.sin(angle + Math.PI / 6));
+  ctx.closePath();
+  ctx.fill();
+}
+
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  let u = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+  u = Math.max(0, Math.min(1, u));
+  return Math.hypot(px - (x1 + u * dx), py - (y1 + u * dy));
+}
+
+// Geometry of an edge in screen space: [p1, p2, stub]. p1/p2 always have x,y;
+// stub marks that one endpoint was projected (no real timeline anchor).
+// Returns null when the edge cannot be placed on the timeline.
+function edgeGeometry(data, t, layerId, edge) {
+  const a = nodeAnchor(data, t, layerId, edge.from);
+  const b = nodeAnchor(data, t, layerId, edge.to);
+  if (!a && !b) return null;
+  if (a && b) return [a, b, false];
+  // One endpoint lacks a timeline anchor: draw to/from a stub point below the
+  // anchored endpoint; the stub point replaces the unanchored endpoint.
+  const anchored = a || b;
+  const stubPoint = { x: anchored.x, y: anchored.y + 26 };
+  return a ? [a, stubPoint, true] : [stubPoint, b, true];
+}
+
+function edgeItem(edge) {
+  // UI type is 'edge'; the original LAYER type stays in edgeType.
+  return Object.assign({}, edge, { type: 'edge', edgeType: edge.type });
+}
+
 TypeRegistry.register('person', {
   render(ctx, t, s, data, ds) {
     if (!isLayerVisible(ds.id, 'person')) return;
@@ -272,6 +358,92 @@ TypeRegistry.register('object', {
     });
   }
 });
+
+// Edges of LAYER entries: real connections only (from → to, directed, role, type).
+// Nodes without a timeline anchor are projected onto the anchored endpoint with a
+// dashed stub, so every edge stays visible and selectable on the Canvas.
+TypeRegistry.register('connection', {
+  render(ctx, t, s, data, ds) {
+    if (!isLayerVisible(ds.id, 'connection')) return;
+    const graph = data.getGraphData();
+    for (const edge of graph.edges) {
+      if (edge.layerId !== ds.id) continue;
+      const geo = edgeGeometry(data, t, ds.id, edge);
+      if (!geo) continue;
+      const [p1, p2, stub] = geo;
+      const isSel = s.selectedItem && s.selectedItem.type === 'edge'
+        && s.selectedItem.id === edge.id && s.selectedItem.layerId === edge.layerId;
+      const color = EDGE_TYPE_COLORS[edge.type] || '#9aa3ad';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = isSel ? 3 : 1.5;
+      ctx.globalAlpha = isSel ? 1 : 0.75;
+      if (stub) ctx.setLineDash([4, 3]);
+      if (p1.x === p2.x && p1.y === p2.y) {
+        // self-loop: small ring instead of a zero-length line
+        ctx.beginPath();
+        ctx.arc(p1.x, p1.y, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        if (edge.directed) drawEdgeArrow(ctx, p1.x, p1.y, p2.x, p2.y, color);
+      }
+      if (stub) {
+        const m = (p1.y > p2.y) ? p1 : p2; // the projected endpoint
+        ctx.fillStyle = color;
+        ctx.fillRect(m.x - 3, m.y - 3, 6, 6);
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+  },
+  hitTest(mx, my, t, s, data, ds) {
+    if (!isLayerVisible(ds.id, 'connection')) return null;
+    const graph = data.getGraphData();
+    for (const edge of graph.edges) {
+      if (edge.layerId !== ds.id) continue;
+      const geo = edgeGeometry(data, t, ds.id, edge);
+      if (!geo) continue;
+      const [p1, p2] = geo;
+      if (p1.x === p2.x && p1.y === p2.y) {
+        if (Math.hypot(mx - p1.x, my - p1.y) <= 8) return edgeItem(edge);
+        continue;
+      }
+      if (distToSegment(mx, my, p1.x, p1.y, p2.x, p2.y) <= 6) return edgeItem(edge);
+    }
+    return null;
+  },
+  infoCard(item, s, data) {
+    const typeKey = item.edgeType || item.type;
+    const typeLabel = EDGE_TYPE_LABELS[typeKey] || typeKey || 'Связь';
+    const entry = data.getLayerEntry ? data.getLayerEntry(item.layerId) : null;
+    const rows = [];
+    rows.push('<div><span>От:</span> ' + edgeNodeName(data, item.layerId, item.from) + '</div>');
+    rows.push('<div><span>До:</span> ' + edgeNodeName(data, item.layerId, item.to) + '</div>');
+    rows.push('<div><span>Направление:</span> ' + (item.directed ? 'направленная (from → to)' : 'ненаправленная') + '</div>');
+    if (item.role != null) rows.push('<div><span>Роль:</span> ' + item.role + '</div>');
+    if (item.when && item.when.raw != null) rows.push('<div><span>Когда:</span> ' + item.when.raw + '</div>');
+    if (entry) rows.push('<div><span>Слой:</span> ' + entry.meta.title + '</div>');
+    const meta = claimMetaHtml(item);
+    return '<div class="info-card"><div class="info-title">' + typeLabel
+      + '</div><div class="info-meta">' + rows.join('') + meta
+      + '</div><span class="info-tag" style="background:rgba(154,163,173,0.16);color:#9aa3ad">Связь</span></div>';
+  },
+  searchIndex(data) {
+    return data.getGraphData().edges.map(e => ({
+      type: 'edge', id: e.id, layerId: e.layerId,
+      title: (EDGE_TYPE_LABELS[e.type] || e.type) + ': ' + edgeNodeName(data, e.layerId, e.from) + ' → ' + edgeNodeName(data, e.layerId, e.to),
+      subtitle: (e.role ? String(e.role) : '') + (e.directed === false ? ' · ненаправленная' : ''),
+      color: EDGE_TYPE_COLORS[e.type] || '#9aa3ad'
+    }));
+  }
+});
+
+// Edge items carry type 'edge' (selection, search, isSameItem), while the renderer
+// group key is 'connection'; alias the info card lookup so updateInfo finds it.
+TypeRegistry.infoCards['edge'] = TypeRegistry.infoCards['connection'];
 
 // Metadata card for a selected LAYER entry (right panel). Only present fields are shown.
 TypeRegistry.register('layer', {

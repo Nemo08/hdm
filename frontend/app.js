@@ -325,6 +325,15 @@ function navigateToItem(type, id, year, label, layerId) {
       selectObject('object', obj.id, obj.layerId, { type: 'object', id: obj.id, layerId: obj.layerId, label: obj.label || obj.name });
       renderAll();
     }
+  } else if (type === 'edge') {
+    // Edges are not in the object index; resolve within graph edges by id + layer.
+    const e = HDMDataAdapter.getGraphData().edges.find(ev =>
+      String(ev.id) === String(id) && (layerId == null || ev.layerId === layerId));
+    if (e) {
+      if (state.view !== 'graph') setView('graph');
+      renderAll();
+      selectObject('edge', e.id, e.layerId, edgeItem(e));
+    }
   }
 }
 
@@ -501,25 +510,11 @@ function renderGraph() {
     }
   }
 
-  // connection lines (legacy birth/marriage; LAYER mapping produces none)
-  if (datasets.some(ds => isLayerVisible(ds.id, 'connection'))) {
-    const graphData = HDMDataAdapter.getGraphData();
-    graphData.familyEvents.filter(e => e.type === 'birth').forEach(e => {
-      const child = graphData.people.find(p => p.id === e.childId);
-      if (!child) return;
-      const bx = t.x2s(e.year);
-      const cy = t.y2s(e.childLane);
-      ctx.strokeStyle = child.color;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 2;
-      e.parentLanes.forEach(pl => {
-        ctx.beginPath();
-        ctx.moveTo(bx, t.y2s(pl));
-        ctx.lineTo(bx, cy);
-        ctx.stroke();
-      });
-    });
-    ctx.globalAlpha = 1;
+  // LAYER edges (registry 'connection'): real connections from → to, drawn under nodes.
+  if (TypeRegistry.renderers.connection) {
+    for (const ds of datasets) {
+      TypeRegistry.renderers.connection(ctx, t, state, HDMDataAdapter, ds);
+    }
   }
 
   // people
@@ -667,7 +662,7 @@ function renderTimeline() {
 
 function hitTestGraph(mx, my) {
   const t = getTransforms();
-  for (const typeId of ['event', 'person', 'historical']) {
+  for (const typeId of ['event', 'person', 'historical', 'connection']) {
     for (const ds of getActiveDatasets()) {
       const tester = TypeRegistry.hitTests[typeId];
       const hit = tester ? tester(mx, my, t, state, HDMDataAdapter, ds) : null;
@@ -726,6 +721,7 @@ function isSameItem(a, b) {
   if (a.type === 'person') return a.id === b.id && sameLayer(a, b);
   if (a.type === 'event') return a.personId === b.personId && a.year === b.year && sameLayer(a, b);
   if (a.type === 'historical') return a.label === b.label;
+  if (a.type === 'edge') return a.id === b.id && sameLayer(a, b);
   if (a.type === 'geo') {
     if (a.kind === 'event' || b.kind === 'event') return a.kind === b.kind && a.id === b.id && sameLayer(a, b);
     return a.id === b.id && sameLayer(a, b);
