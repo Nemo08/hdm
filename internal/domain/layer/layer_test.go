@@ -181,6 +181,21 @@ func TestReadOnlyFormatVersion(t *testing.T) {
 	}
 }
 
+func TestFutureFormatSkipsV1Validation(t *testing.T) {
+	raw := `{"format_version":2,"id":"не-uuid","version":0,"updated_at":"не дата",` +
+		`"nodes":[{"id":"x","kind":"unknown","label":""}],"edges":[{"id":"y","type":"unknown","from":"a","to":"b"}]}`
+	l := decodeLayer(t, raw)
+	res := l.Validate()
+	requireState(t, res, layer.ValidationWarning, nil, layer.ErrUnsupportedFormat)
+	if !l.ReadOnly {
+		t.Fatal("ReadOnly не установлен для format_version=2")
+	}
+	var buf bytes.Buffer
+	if err := layer.Encode(&buf, l); !errors.Is(err, layer.ErrReadOnly) {
+		t.Fatalf("Encode вернул %v, ожидалось ErrReadOnly", err)
+	}
+}
+
 func withWhens(whens string) string {
 	nodes := fmt.Sprintf(`[{"id":%q,"kind":"event","label":"Событие","whens":%s},{"id":%q,"kind":"place","label":"Место"}]`,
 		idEvt, whens, idPlc)

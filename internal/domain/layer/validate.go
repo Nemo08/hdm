@@ -284,6 +284,7 @@ func (l *Layer) Validate() ValidationResult {
 		l.ReadOnly = true
 		res.Warnings = append(res.Warnings, wrapErr(ErrUnsupportedFormat,
 			fmt.Sprintf("format_version %d выше поддерживаемого %d", l.FormatVersion, SupportedFormatVersion)))
+		return finishValidation(res)
 	}
 	res.Errors = append(res.Errors, validateHeader(l)...)
 	res.Errors = append(res.Errors, validateReferences(l)...)
