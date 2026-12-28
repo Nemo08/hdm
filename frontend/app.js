@@ -704,9 +704,10 @@ function initApp() {
         renderAll();
         if (loadStatus) {
           const ro = info && info.readOnly;
+          const title = info && info.title ? info.title : 'LAYER';
           loadStatus.textContent = ro
-            ? 'LAYER загружен (format_version=' + info.format_version + ', только для чтения)'
-            : 'LAYER загружен (format_version=' + (info ? info.format_version : '?') + ')';
+            ? title + ' загружен (format_version=' + info.format_version + ', только для чтения)'
+            : title + ' загружен (format_version=' + (info ? info.format_version : '?') + ')';
           loadStatus.className = 'load-status ' + (ro ? 'is-readonly' : 'is-ok');
         }
       } catch (err) {

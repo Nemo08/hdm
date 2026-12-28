@@ -23,9 +23,6 @@
         <button class="view-btn" data-view="map" type="button" aria-pressed="false">Карта</button>
       </div>
 
-      <button class="icon-pill-btn" id="load-layer-btn" type="button" title="Заговать Слои LAYER JSON">Слои LAYER</button>
-      <input type="file" id="layer-file-input" accept=".json,application/json" hidden />
-      <span id="load-status" class="load-status"></span>
       <div id="global-search-wrapper">
         <span id="search-icon">⌕</span>
         <input type="text" id="global-search" placeholder="Поиск людей, событий, мест…" aria-label="Глобальный поиск" />
@@ -43,6 +40,11 @@
         <div class="search-wrap">
           <span class="icon">⌕</span>
           <input type="text" class="search-input" id="layer-search" placeholder="Фильтр по слоям…" aria-label="Фильтр по слоям" />
+        </div>
+        <div class="layer-actions">
+          <button class="layer-load-btn" id="load-layer-btn" type="button">Загрузить LAYER JSON</button>
+          <input type="file" id="layer-file-input" accept=".json,application/json" hidden />
+          <div id="load-status" class="load-status"></div>
         </div>
       </div>
       <div class="layer-tree" id="layer-tree"></div>

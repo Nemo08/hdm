@@ -215,6 +215,7 @@
     const familyEvents = [];
     const locations = [];
     let lane = 0;
+    const actorLaneById = {};
 
     for (const n of layer.nodes) {
       if (n.kind === 'place') {
@@ -246,6 +247,7 @@
         p.alt_names = n.alt_names || [];
       }
       people.push(p);
+      actorLaneById[n.id] = lane;
       if (birth != null) {
         familyEvents.push({
           id: 'life:' + n.id,
@@ -282,12 +284,16 @@
       for (const e of layer.edges) {
         if (e.type === 'participated' && e.to === n.id && e.role === 'subject') { ev.personId = e.from; }
       }
+      if (ev.personId != null && Object.prototype.hasOwnProperty.call(actorLaneById, ev.personId)) {
+        ev.lane = actorLaneById[ev.personId];
+      } else {
+        lane++;
+      }
       if (n.id) {
         ev.edgeWhens = layer.edges.filter(function (e) { return e.to === n.id && e.when; }).map(function (e) { return e.when; });
         ev.atRoles = atRolesOf(layer, n.id);
       }
       familyEvents.push(ev);
-      lane++;
     }
 
     for (const e of layer.edges) {
@@ -333,7 +339,7 @@
     Stores.geo = stores.geo;
     _layerNodes = layer.nodes;
     Stores.layerEdges = layer.edges || [];
-    _layerInfo = { format_version: layer.format_version };
+    _layerInfo = { format_version: layer.format_version, title: layer.title || '' };
     _idIndex = indexByIdAll();
   }
 
@@ -423,6 +429,7 @@
       if (!_layerNodes) { return null; }
       return {
         format_version: _layerInfo ? _layerInfo.format_version : undefined,
+        title: _layerInfo ? _layerInfo.title : '',
         readOnly: !!_layerInfo && _layerInfo.format_version > LAYER_SUPPORTED_VERSION
       };
     }

@@ -75,6 +75,9 @@ test('LAYER demo file maps into adapter views', async function () {
   if (!event || event.locId !== '01900000-0000-7000-8000-0000000000d1') {
     throw new Error('event locId: ' + JSON.stringify(event));
   }
+  if (event.lane !== byName['Иван Петрович'].lane) {
+    throw new Error('event lane должен совпадать с линией жизни субъекта: ' + event.lane + ' vs ' + byName['Иван Петрович'].lane);
+  }
 });
 
 test('future format_version is read-only', async function () {
