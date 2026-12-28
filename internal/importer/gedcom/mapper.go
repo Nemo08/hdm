@@ -430,6 +430,8 @@ func (i *importer) familyCitations(rec *Record) []layer.Citation {
 	return out
 }
 
+const parentHypothesisNote = "связь выведена из записи FAM и не подтверждает биологическое родительство"
+
 func (i *importer) mapFamily(rec *Record) {
 	parents := append(pointerXrefs(rec.ChildrenByTag("HUSB")), pointerXrefs(rec.ChildrenByTag("WIFE"))...)
 	children := pointerXrefs(rec.ChildrenByTag("CHIL"))
@@ -439,12 +441,16 @@ func (i *importer) mapFamily(rec *Record) {
 		childID := i.personIDFor(child)
 		for _, parent := range parents {
 			e := i.addUniqueEdge(layer.Edge{
-				Type:      layer.EdgeRelated,
-				Role:      "parent",
-				Directed:  boolPtr(true),
-				From:      i.personIDFor(parent),
-				To:        childID,
-				Citations: citations,
+				Type:     layer.EdgeRelated,
+				Role:     "parent",
+				Directed: boolPtr(true),
+				From:     i.personIDFor(parent),
+				To:       childID,
+				ClaimMeta: layer.ClaimMeta{
+					Status:    layer.StatusHypothesis,
+					Note:      parentHypothesisNote,
+					Citations: citations,
+				},
 			})
 			if firstEdge == nil && e != nil {
 				firstEdge = e

@@ -348,6 +348,43 @@ func TestImportParentEdges(t *testing.T) {
 	}
 }
 
+func TestFamilyParentEdgesAreHypotheses(t *testing.T) {
+	const raw = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Иван /Петров/
+0 @I2@ INDI
+1 NAME Пётр /Петров/
+0 @F1@ FAM
+1 HUSB @I1@
+1 CHIL @I2@
+1 PEDI adopted
+2 NOTE усыновление
+0 TRLR
+`
+	l, encoded := importLayer(t, raw)
+	assertNoLineLoss(t, raw, encoded)
+
+	parents := findEdges(l, layer.EdgeRelated, "parent")
+	if len(parents) != 1 {
+		t.Fatalf("ожидалось 1 parent-ребро, получено %d", len(parents))
+	}
+	if parents[0].Status != layer.StatusHypothesis {
+		t.Fatalf("status = %q, ожидалось %q", parents[0].Status, layer.StatusHypothesis)
+	}
+	if !strings.Contains(parents[0].Note, "FAM") || !strings.Contains(parents[0].Note, "биологическое родительство") {
+		t.Fatalf("note не описывает гипотезу: %q", parents[0].Note)
+	}
+	var props struct {
+		RawImport []string `json:"raw_import"`
+	}
+	if err := json.Unmarshal(parents[0].Props, &props); err != nil ||
+		!slices.Contains(props.RawImport, "1 PEDI adopted") ||
+		!slices.Contains(props.RawImport, "2 NOTE усыновление") {
+		t.Fatalf("исходные строки FAM не сохранены в props.raw_import: %s err=%v", parents[0].Props, err)
+	}
+}
+
 func TestImportMarriageEvent(t *testing.T) {
 	l, encoded := importLayer(t, fullGEDCOM)
 	assertNoLineLoss(t, fullGEDCOM, encoded)
