@@ -2167,7 +2167,7 @@
             "type": "Point",
             "coordinates": [
               37.8,
-              48.0
+              48
             ]
           },
           "precision": "point",
@@ -2249,24 +2249,24 @@
             "coordinates": [
               [
                 [
-                  36.0,
-                  51.0
+                  36,
+                  51
                 ],
                 [
-                  37.0,
-                  51.0
+                  37,
+                  51
                 ],
                 [
-                  37.0,
-                  52.0
+                  37,
+                  52
                 ],
                 [
-                  36.0,
-                  52.0
+                  36,
+                  52
                 ],
                 [
-                  36.0,
-                  51.0
+                  36,
+                  51
                 ]
               ]
             ]
@@ -2296,15 +2296,15 @@
             "coordinates": [
               [
                 48.5,
-                55.0
+                55
               ],
               [
-                48.0,
-                54.0
+                48,
+                54
               ],
               [
                 47.8,
-                53.0
+                53
               ]
             ]
           },
@@ -2414,7 +2414,7 @@
             "coordinates": [
               [
                 [
-                  37.0,
+                  37,
                   54.7
                 ],
                 [
@@ -2426,11 +2426,11 @@
                   55.1
                 ],
                 [
-                  37.0,
+                  37,
                   55.1
                 ],
                 [
-                  37.0,
+                  37,
                   54.7
                 ]
               ]
@@ -2561,13 +2561,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1891",
-          "from": {
-            "at": "1891",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1891",
+        "from": {
+          "at": "1891",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2587,13 +2585,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1891",
-          "from": {
-            "at": "1891",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1891",
+        "from": {
+          "at": "1891",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2613,13 +2609,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1894",
-          "from": {
-            "at": "1894",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1894",
+        "from": {
+          "at": "1894",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2639,13 +2633,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1894",
-          "from": {
-            "at": "1894",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1894",
+        "from": {
+          "at": "1894",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2665,13 +2657,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1898",
-          "from": {
-            "at": "1898",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1898",
+        "from": {
+          "at": "1898",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2691,13 +2681,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1898",
-          "from": {
-            "at": "1898",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1898",
+        "from": {
+          "at": "1898",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2717,13 +2705,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1902",
-          "from": {
-            "at": "1902",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1902",
+        "from": {
+          "at": "1902",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2743,13 +2729,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1902",
-          "from": {
-            "at": "1902",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1902",
+        "from": {
+          "at": "1902",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2769,13 +2753,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1917",
-          "from": {
-            "at": "1917",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1917",
+        "from": {
+          "at": "1917",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2795,13 +2777,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1917",
-          "from": {
-            "at": "1917",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1917",
+        "from": {
+          "at": "1917",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2821,13 +2801,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1920",
-          "from": {
-            "at": "1920",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1920",
+        "from": {
+          "at": "1920",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2847,13 +2825,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1920",
-          "from": {
-            "at": "1920",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1920",
+        "from": {
+          "at": "1920",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2873,13 +2849,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1923",
-          "from": {
-            "at": "1923",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1923",
+        "from": {
+          "at": "1923",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2899,13 +2873,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1923",
-          "from": {
-            "at": "1923",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1923",
+        "from": {
+          "at": "1923",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2925,13 +2897,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1919",
-          "from": {
-            "at": "1919",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1919",
+        "from": {
+          "at": "1919",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2951,13 +2921,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1919",
-          "from": {
-            "at": "1919",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1919",
+        "from": {
+          "at": "1919",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -2977,13 +2945,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1922",
-          "from": {
-            "at": "1922",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1922",
+        "from": {
+          "at": "1922",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3003,13 +2969,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1922",
-          "from": {
-            "at": "1922",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1922",
+        "from": {
+          "at": "1922",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3029,13 +2993,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1925",
-          "from": {
-            "at": "1925",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1925",
+        "from": {
+          "at": "1925",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3055,13 +3017,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1925",
-          "from": {
-            "at": "1925",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1925",
+        "from": {
+          "at": "1925",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3081,13 +3041,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1944",
-          "from": {
-            "at": "1944",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1944",
+        "from": {
+          "at": "1944",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3107,13 +3065,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1944",
-          "from": {
-            "at": "1944",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1944",
+        "from": {
+          "at": "1944",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3133,13 +3089,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1947",
-          "from": {
-            "at": "1947",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1947",
+        "from": {
+          "at": "1947",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3159,13 +3113,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1947",
-          "from": {
-            "at": "1947",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1947",
+        "from": {
+          "at": "1947",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3185,13 +3137,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1951",
-          "from": {
-            "at": "1951",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1951",
+        "from": {
+          "at": "1951",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
@@ -3211,13 +3161,11 @@
       "directed": true,
       "role": "parent",
       "when": {
-        "value": {
-          "kind": "instant",
-          "raw": "1951",
-          "from": {
-            "at": "1951",
-            "op": "eq"
-          }
+        "kind": "instant",
+        "raw": "1951",
+        "from": {
+          "at": "1951",
+          "op": "eq"
         }
       },
       "status": "hypothesis",
