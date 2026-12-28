@@ -411,6 +411,37 @@ test('edge endpoints resolve per layer when node ids are duplicated', async func
   }
 });
 
+test('actor alt_names are preserved without claim_meta', async function () {
+  const adapter = loadAdapter();
+  const layer = minimalLayer('layer-alt', [
+    { id: 'a1', kind: 'actor', label: 'Основное имя', alt_names: ['Альтернатива 1', 'Alias 2'] },
+    { id: 'a2', kind: 'actor', label: 'Без альтернативных имён' }
+  ]);
+  const info = await adapter.loadLayerText(JSON.stringify(layer));
+  const graph = adapter.getGraphData();
+  const a1 = graph.people.find(p => p.id === 'a1');
+  const a2 = graph.people.find(p => p.id === 'a2');
+  if (!a1 || !a2) { throw new Error('people: ' + JSON.stringify(graph.people)); }
+  // Alternative names must survive independently of claim_meta.
+  if (!Array.isArray(a1.alt_names) || a1.alt_names.length !== 2
+    || a1.alt_names[0] !== 'Альтернатива 1' || a1.alt_names[1] !== 'Alias 2') {
+    throw new Error('alt_names lost without claim_meta: ' + JSON.stringify(a1));
+  }
+  // Missing alt_names stay an empty array, not undefined.
+  if (!Array.isArray(a2.alt_names) || a2.alt_names.length !== 0) {
+    throw new Error('alt_names default: ' + JSON.stringify(a2));
+  }
+  // claim_meta fields are NOT invented for a node without claim_meta.
+  if (a1.status !== undefined || a1.note !== undefined || a1.citations !== undefined) {
+    throw new Error('claim_meta fields must stay absent: ' + JSON.stringify(a1));
+  }
+  // Raw node keeps its original alt_names.
+  const raw = adapter.getLayerEntry(info.uid).layer.nodes.find(n => n.id === 'a1');
+  if (!raw || !Array.isArray(raw.alt_names) || raw.alt_names.length !== 2) {
+    throw new Error('raw node alt_names: ' + JSON.stringify(raw));
+  }
+});
+
 test('actor with multiple independent whens keeps them raw without life line', async function () {
   const adapter = loadAdapter();
   const layer = minimalLayer('layer-w', [

@@ -200,11 +200,13 @@
         lane: lane,
         color: cfg.colors[lane % cfg.colors.length]
       };
+      // alt_names are kept independently of claim_meta: alternative names must be
+      // available in search and info card even when the node has no claim_meta.
+      p.alt_names = n.alt_names || [];
       if (n.claim_meta) {
         p.status = n.claim_meta.status;
         p.note = n.claim_meta.note;
         p.citations = resolveCitations(n.claim_meta.citations, layer.sources);
-        p.alt_names = n.alt_names || [];
       }
       people.push(p);
       actorLaneById[n.id] = lane;
