@@ -284,6 +284,10 @@ function navigateToItem(type, id, year, label, layerId) {
     if (String(id).startsWith('geo-event:') || (eventById && eventById.kind === 'event')) {
       let ev = null;
       if (String(id).startsWith('geo-event:')) {
+        // Legacy key (personId:year:label) carries no layer context, so the
+        // lookup scans all layers and the first match wins. If node ids or
+        // event labels duplicate across layers, a different layer's event may
+        // be selected. Canonical 'event' ids (below) are layer-scoped.
         const parts = String(id).split(':');
         const personId = Number(parts[1]);
         const evYear = Number(parts[2]);

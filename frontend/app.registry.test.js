@@ -30,6 +30,54 @@ function minimalLayer(id, nodes, edges) {
   };
 }
 
+test('event searchIndex resolves the participant within its own layer when node ids duplicate', async function () {
+  const { adapter, registry } = loadEnv();
+  const mk = (id, actorName, eventLabel) => minimalLayer(id, [
+    {
+      id: 'shared-actor', kind: 'actor', label: actorName,
+      whens: [{ value: { kind: 'instant', raw: '1900', from: { at: '1900', op: 'eq' } } }]
+    },
+    {
+      id: 'shared-event', kind: 'event', label: eventLabel,
+      whens: [{ value: { kind: 'interval', raw: '1914–1918', from: { at: '1914', op: 'gte' }, to: { at: '1918', op: 'lte' } } }]
+    }
+  ], [
+    { id: 'e-part-' + id, type: 'participated', from: 'shared-actor', to: 'shared-event', directed: true, role: 'subject' }
+  ]);
+  const infoA = await adapter.loadLayerText(JSON.stringify(mk('layer-a', 'Актёр из слоя А', 'Событие А')));
+  const infoB = await adapter.loadLayerText(JSON.stringify(mk('layer-b', 'Актёр из слоя Б', 'Событие Б')));
+
+  const items = registry.searchIndexes.event(adapter);
+  if (items.length !== 2) { throw new Error('event items: ' + JSON.stringify(items)); }
+  const itemA = items.find(i => i.layerId === infoA.uid);
+  const itemB = items.find(i => i.layerId === infoB.uid);
+  if (!itemA || !itemB) { throw new Error('items per layer: ' + JSON.stringify(items)); }
+  if (!itemA.subtitle.includes('Актёр из слоя А') || itemA.subtitle.includes('слоя Б')) {
+    throw new Error('layer A event must show its own participant: ' + JSON.stringify(itemA));
+  }
+  if (!itemB.subtitle.includes('Актёр из слоя Б') || itemB.subtitle.includes('слоя А')) {
+    throw new Error('layer B event must show its own participant: ' + JSON.stringify(itemB));
+  }
+});
+
+test('event infoCard resolves the participant within the event layer', async function () {
+  const { adapter, registry } = loadEnv();
+  const mk = (id, actorName, eventLabel) => minimalLayer(id, [
+    { id: 'shared-actor', kind: 'actor', label: actorName },
+    { id: 'shared-event', kind: 'event', label: eventLabel }
+  ], [
+    { id: 'e-part-' + id, type: 'participated', from: 'shared-actor', to: 'shared-event', role: 'subject' }
+  ]);
+  const infoA = await adapter.loadLayerText(JSON.stringify(mk('layer-a', 'Актёр А', 'Событие А')));
+  const infoB = await adapter.loadLayerText(JSON.stringify(mk('layer-b', 'Актёр Б', 'Событие Б')));
+  // Карточка события второго слоя обязана показать актёра второго слоя,
+  // а не первого совпавшего (legacy fallback).
+  const card = registry.infoCards.event({ type: 'event', id: 'shared-event', layerId: infoB.uid }, {}, adapter);
+  if (!card.includes('Актёр Б') || card.includes('Актёр А')) {
+    throw new Error('infoCard participant: ' + card);
+  }
+});
+
 test('person searchIndex and infoCard expose alt_names without claim_meta', async function () {
   const { adapter, registry } = loadEnv();
   const info = await adapter.loadLayerText(JSON.stringify(minimalLayer('layer-alt', [

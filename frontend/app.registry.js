@@ -276,7 +276,10 @@ TypeRegistry.register('event', {
   },
   searchIndex(data) {
     return data.getGraphData().familyEvents.filter(e => e.kind === 'event').map(e => {
-      const p = e.personId != null ? data.getObjectById(e.personId) : null;
+      // Участник резолвится внутри своего слоя: node id могут дублироваться
+      // между слоями, и fallback без layerId вернул бы первого совпавшего
+      // актора из чужого слоя.
+      const p = e.personId != null ? data.getObjectById(e.personId, e.layerId) : null;
       const year = e.year != null ? e.year : e.start;
       return {
         type: 'event', id: e.id, layerId: e.layerId, personId: e.personId, year: year, label: e.label, desc: e.desc,
@@ -327,6 +330,10 @@ TypeRegistry.register('historical', {
       + '</div><span class="info-tag" style="background:rgba(232,184,109,0.16);color:#e8b86d">Эпоха</span></div>';
   },
   searchIndex(data) {
+    // layerId здесь отсутствует: historicalEvents пока всегда пуст (stores.world
+    // не наполняется адаптером), поэтому fallback getObjectById без слоя
+    // (первый совпавший id) практически недостижим. Когда появятся
+    // исторические события — передавать h.layerId аналогично другим индексам.
     return data.getGraphData().historicalEvents.map(h => ({
       type: 'historical', id: h.id, label: h.label, desc: h.desc, start: h.start, end: h.end,
       title: h.label, subtitle: h.start + (h.end !== h.start ? '–' + h.end : ''), color: '#e8b86d'
